@@ -180,6 +180,19 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
 .fit .lvl button{min-height:clamp(52px,6.2vh,68px)}
 @media (max-height:760px){.fit .pad button{height:clamp(40px,6vh,60px)}.fit .from img{width:34px;height:34px}.fit .from{padding:6px 12px}.fit .q small{display:none}.fit .guide{font-size:17px;padding-top:7px;padding-bottom:7px}}
 #su1 .sresults{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:6px}
+/* 통장사본 */
+.cert{background:#fff;border-radius:8px;box-shadow:0 6px 24px rgba(0,40,50,.12);padding:clamp(28px,6vw,56px) clamp(18px,4vw,40px) clamp(24px,5vw,44px);color:#111;user-select:text;-webkit-user-select:text}
+.cert-logo{width:clamp(56px,10vw,84px);display:block}
+.cert-lead{margin:clamp(28px,6vw,56px) 0 0;font-size:clamp(19px,3.2vw,27px);font-weight:800;padding-bottom:clamp(18px,3vw,28px);border-bottom:4px solid #f2f2f2}
+.cert-rows{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.cert-rows div{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#f7f7f7;padding:clamp(16px,3vw,26px) clamp(14px,3vw,28px);font-size:clamp(17px,2.8vw,24px)}
+.cert-rows span{color:#888}
+.cert-rows b{font-weight:500;text-align:right}
+.cert-rows .cr-name{background:#fff}
+.cert-rows .cr-name b{font-size:clamp(24px,4.4vw,38px);font-weight:900}
+.cert-foot{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:clamp(28px,6vw,52px)}
+.cert-foot b{font-size:clamp(22px,4vw,34px);font-weight:900}
+.cert-foot img{width:clamp(64px,11vw,96px)}
 /* 회원가입 */
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
 .pick button{min-height:96px;border-radius:22px;background:#fff;border:3px solid var(--line);font-size:28px;font-weight:900;padding:10px}
@@ -438,11 +451,29 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
     <button class="btn pri" id="pc-next">다음</button>
   </section>
 
+  <!-- 통장사본 -->
+  <section class="scr" id="s-cert" hidden>
+    <div class="back"><button id="cert-back" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>통장사본</div>
+    <div class="cert" id="cert">
+      <img class="cert-logo" src="assets/leaf-mono.png" alt="이룸은행">
+      <p class="cert-lead">아래와 같이 계좌가 개설되어 있음을 확인합니다.</p>
+      <div class="cert-rows">
+        <div class="cr-name"><span>예금주</span><b id="c-name"></b></div>
+        <div><span>계좌종류</span><b>입출금통장</b></div>
+        <div><span>계좌번호</span><b id="c-acc"></b></div>
+        <div><span>개설일</span><b id="c-open"></b></div>
+        <div><span>과세구분</span><b>일반과세</b></div>
+      </div>
+      <div class="cert-foot"><b>(주)이룸은행</b><img src="assets/stamp.png" alt="이룸은행 직인"></div>
+    </div>
+  </section>
+
   <!-- 나의 정보 -->
   <section class="scr" id="s-me" hidden>
     <div class="back"><button class="go-home" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>나의 정보</div>
     <div class="list info" id="me-info"></div>
     <button class="btn sec" id="go-pin">비밀번호 바꾸기</button>
+    <button class="signup-link" id="go-cert" style="align-self:center">통장사본 발급받기</button>
     <div class="grow"></div>
     <button class="btn sec" id="logout2">로그아웃</button>
   </section>
@@ -480,7 +511,7 @@ const MSG = {
   NOT_FOUND: '없는 계좌번호예요. 숫자를 다시 확인해 볼까요?',
   SELF: '내 계좌번호예요. 받는 사람의 계좌번호를 눌러 주세요.',
   TARGET_INACTIVE: '지금은 이 계좌로 보낼 수 없어요. 선생님께 말씀해 주세요.',
-  INSUFFICIENT: '잔액이 부족해요. 내 잔액보다 적게 보내 주세요.',
+  INSUFFICIENT: '잔액이 부족합니다.',
   AMOUNT_INVALID: '1원 이상 입력해 주세요.',
   AMOUNT_TOO_BIG: '너무 큰 금액이에요.',
   TRANSFER_CLOSED: '지금은 보낼 수 없어요. 선생님께 말씀해 주세요.',
@@ -770,8 +801,7 @@ $('#m-me').onclick = () => {
   $('#me-info').innerHTML = `<div><span>이름</span><b>${esc(me.name)}님</b></div>
     <div><span>은행</span><b>이룸은행</b></div>
     <div><span>계좌번호</span><b>${esc(fmtAcc(me.account_no))}</b></div>
-    <div><span>잔액</span><b>${won(me.balance)}원</b></div>
-    <div><span>연습 단계</span><b>${Number(me.level) === 1 ? '레벨 1 (도움 받기)' : '레벨 2 (혼자 하기)'}</b></div>`;
+    <div><span>잔액</span><b>${won(me.balance)}원</b></div>`;
 };
 async function openHistory() {
   show('s-hist');
@@ -880,7 +910,7 @@ function drawAmt() {
   v.textContent = a ? `${won(a)}원` : '금액 입력';
   v.classList.toggle('ph', !a);
   $('#amt-to').textContent = `${nim(tx.target.name)}에게`;
-  $('#e3').textContent = a > Number(me.balance) ? `잔액이 부족해요. 내 잔액은 ${won(me.balance)}원이에요.` : '';
+  $('#e3').textContent = a > Number(me.balance) ? '잔액이 부족합니다.' : '';
 }
 makePad($('#pad3'), k => {
   let v = edit(tx.amount, k, 9); v = v.replace(/^0+/, '');
@@ -889,7 +919,7 @@ makePad($('#pad3'), k => {
 $('#next3').onclick = () => {
   const a = Number(tx.amount);
   if (!a) { $('#e3').textContent = '1원 이상 입력해 주세요.'; nudge('보낼 금액을 먼저 눌러 볼까요?'); return; }
-  if (a > Number(me.balance)) { $('#e3').textContent = `잔액이 부족해요. 내 잔액은 ${won(me.balance)}원이에요.`; nudge('잔액보다 많아서 보낼 수 없어요. 금액을 줄여 볼까요?'); return; }
+  if (a > Number(me.balance)) { $('#e3').textContent = '잔액이 부족합니다.'; nudge(); return; }
   tx.reqId = null;
   const rows = [['보내는 사람', `${me.name}님`], ['받는 사람', nim(tx.target.name)], ['받는 계좌번호', `${tx.target.bank} ${fmtAcc(tx.target.account_no)}`],
     ['보낼 금액', `${won(a)}원`, 'hl'], ['보낸 후 남는 잔액', `${won(Number(me.balance) - a)}원`]];
@@ -1033,6 +1063,16 @@ $('#su5-next').onclick = async () => {
 };
 $('#su6-go').onclick = () => show('s-login');
 $('#su-back').onclick = () => { if (su.step <= 1) show('s-login'); else suStep(su.step - 1); };
+
+/* ---------- 통장사본 ---------- */
+$('#go-cert').onclick = () => {
+  const d = new Date(me.opened_at || Date.now());
+  $('#c-name').textContent = `${me.name} 님`;
+  $('#c-acc').textContent = fmtAcc(me.account_no);
+  $('#c-open').textContent = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+  show('s-cert');
+};
+$('#cert-back').onclick = () => $('#m-me').click();
 
 /* ---------- 비밀번호 바꾸기 ---------- */
 const pc = { step: 1, old: '', a: '', b: '' };

@@ -391,7 +391,9 @@ begin
     'idle_minutes', cfg.idle_minutes,
     -- 레벨 1: 선생님 계좌로 보내는 연습 안내(숫자 하나씩 노란 네온)
     'guide_account', case when st.level = 1 then (select account_no from public.students where is_teacher and is_active) end,
-    'guide_bank', case when st.level = 1 then (select bank from public.students where is_teacher and is_active) end
+    'guide_bank', case when st.level = 1 then (select bank from public.students where is_teacher and is_active) end,
+    -- 통장사본: 계좌 개설일
+    'opened_at', coalesce((select min(created_at) from public.ledger where student_id = st.id and kind = 'open'), st.created_at)
   );
 end $$;
 

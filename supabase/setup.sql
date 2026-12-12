@@ -54,9 +54,10 @@ create table if not exists public.admins (
 create table if not exists public.students (
   id uuid primary key default gen_random_uuid(),
   name text not null check (char_length(name) between 1 and 30),
-  account_no text not null unique check (account_no ~ '^[0-9]{4,14}$'),
-  pin_lookup text not null,
-  pin_enc bytea not null,
+  school text not null default '',
+  account_no text unique check (account_no ~ '^[0-9]{4,14}$'),   -- 교사가 나중에 넣음
+  pin_lookup text,                                                -- 학생이 회원가입 때 정함
+  pin_enc bytea,
   initial_balance bigint not null default 0 check (initial_balance >= 0),
   balance bigint not null default 0 check (balance >= 0),
   level smallint not null default 1 check (level in (1, 2)),
@@ -64,6 +65,11 @@ create table if not exists public.students (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- 이전 버전에서 업데이트하는 경우
+alter table public.students add column if not exists school text not null default '';
+alter table public.students alter column account_no drop not null;
+alter table public.students alter column pin_lookup drop not null;
+alter table public.students alter column pin_enc drop not null;
 -- 활성 계좌끼리 같은 PIN 금지
 create unique index if not exists students_active_pin_unique
   on public.students (pin_lookup) where is_active;
@@ -158,6 +164,7 @@ create table if not exists public.app_settings (
   updated_at timestamptz not null default now()
 );
 insert into public.app_settings (id) values (1) on conflict do nothing;
+alter table public.app_settings add column if not exists signup_open boolean not null default false;
 
 -- ---------------------------------------------------------------------
 -- RLS: 모두 켜고, 교사 실시간 알림용 읽기 정책만 추가
@@ -238,6 +245,9 @@ begin
     delete from public.student_sessions where id = s.id;
     raise exception 'ACCOUNT_INACTIVE';
   end if;
+  if st.account_no is null then
+    raise exception 'NO_ACCOUNT_YET';
+  end if;
   select * into cfg from public.app_settings where id = 1;
   if not cfg.class_active and not cfg.login_when_closed then
     raise exception 'CLASS_CLOSED';
@@ -310,6 +320,9 @@ begin
   end if;
 
   insert into private.login_attempts (ip, ok) values (v_ip, true);
+  if st.account_no is null then
+    return jsonb_build_object('ok', false, 'code', 'NO_ACCOUNT_YET', 'name', st.name);
+  end if;
   delete from private.login_attempts where at < now() - interval '1 day';
   delete from public.student_sessions where expires_at < now();
 
@@ -560,6 +573,90 @@ exception
     return private.err('RETRY');
 end $$;
 
+-- ---------------------------------------------------------------------
+--  학생 회원가입 (교사가 '회원가입 받기'를 켰을 때만)
+-- ---------------------------------------------------------------------
+create or replace function public.student_signup_options()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare cfg public.app_settings;
+begin
+  select * into cfg from public.app_settings where id = 1;
+  if not cfg.signup_open then return private.err('SIGNUP_CLOSED'); end if;
+  return jsonb_build_object('ok', true, 'schools', coalesce((
+    select jsonb_agg(sc order by sc) from (
+      select distinct school as sc from public.students
+       where pin_lookup is null and is_active) x), '[]'::jsonb));
+end $$;
+
+-- 고른 학교에서 아직 가입하지 않은 이름만 보여 줌
+create or replace function public.student_signup_names(p_school text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare cfg public.app_settings;
+begin
+  select * into cfg from public.app_settings where id = 1;
+  if not cfg.signup_open then return private.err('SIGNUP_CLOSED'); end if;
+  return jsonb_build_object('ok', true, 'names', coalesce((
+    select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name)
+      from public.students
+     where school = coalesce(p_school, '') and pin_lookup is null and is_active), '[]'::jsonb));
+end $$;
+
+create or replace function public.student_signup(p_student_id uuid, p_pin text, p_pin2 text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  cfg public.app_settings;
+  st public.students;
+  lk text;
+  v_ip text := private.client_ip();
+  fails int;
+begin
+  select * into cfg from public.app_settings where id = 1;
+  if not cfg.signup_open then return private.err('SIGNUP_CLOSED'); end if;
+  select count(*) into fails from private.login_attempts a
+   where a.ip = v_ip and not a.ok and at > now() - interval '1 minute';
+  if fails >= 30 then return private.err('TOO_MANY'); end if;
+  if p_pin is null or p_pin !~ '^[0-9]{4}$' then return private.err('PIN_FORMAT'); end if;
+  if p_pin2 is distinct from p_pin then return private.err('PIN_MISMATCH'); end if;
+  select * into st from public.students where id = p_student_id for update;
+  if not found or not st.is_active then return private.err('NOT_FOUND'); end if;
+  if st.pin_lookup is not null then return private.err('ALREADY_SIGNED_UP'); end if;
+  lk := private.pin_lookup(p_pin);
+  if exists (select 1 from public.students where pin_lookup = lk and is_active) then
+    insert into private.login_attempts (ip, ok) values (v_ip, false);
+    return private.err('PIN_TAKEN');
+  end if;
+  update public.students set pin_lookup = lk, pin_enc = private.pin_encrypt(p_pin), updated_at = now()
+   where id = st.id;
+  return jsonb_build_object('ok', true, 'name', st.name, 'has_account', st.account_no is not null);
+exception when unique_violation then
+  return private.err('PIN_TAKEN');
+end $$;
+
+-- 나의 정보 → 비밀번호 바꾸기
+create or replace function public.student_change_pin(p_token text, p_old text, p_new text, p_new2 text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare st public.students; lk text;
+begin
+  begin
+    st := private.session_student(p_token);
+  exception when others then
+    return private.err(sqlerrm);
+  end;
+  if p_old is null or private.pin_lookup(p_old) <> st.pin_lookup then return private.err('WRONG_PIN'); end if;
+  if p_new is null or p_new !~ '^[0-9]{4}$' then return private.err('PIN_FORMAT'); end if;
+  if p_new2 is distinct from p_new then return private.err('PIN_MISMATCH'); end if;
+  if p_new = p_old then return private.err('PIN_SAME'); end if;
+  lk := private.pin_lookup(p_new);
+  if exists (select 1 from public.students where pin_lookup = lk and is_active and id <> st.id) then
+    return private.err('PIN_TAKEN');
+  end if;
+  update public.students set pin_lookup = lk, pin_enc = private.pin_encrypt(p_new), updated_at = now()
+   where id = st.id;
+  return jsonb_build_object('ok', true);
+exception when unique_violation then
+  return private.err('PIN_TAKEN');
+end $$;
+
 -- =====================================================================
 --  교사(관리자)용 함수: 로그인한 관리자만 호출 가능
 -- =====================================================================
@@ -582,8 +679,8 @@ begin
   perform private.require_admin();
   return coalesce((
     select jsonb_agg(x order by x.created_at) from (
-      select s.id, s.name, s.account_no, s.initial_balance, s.balance, s.level, s.is_active,
-             s.created_at, s.updated_at,
+      select s.id, s.name, s.school, s.account_no, s.initial_balance, s.balance, s.level, s.is_active,
+             s.created_at, s.updated_at, (s.pin_lookup is not null) as signed_up,
              (select count(*) from public.transfers t where t.from_student = s.id) as sent_count,
              (select coalesce(sum(amount), 0) from public.transfers t where t.from_student = s.id) as sent_total,
              (select count(*) from public.transfers t where t.to_student = s.id) as recv_count,
@@ -596,20 +693,27 @@ begin
 end $$;
 
 -- 학생 추가/수정 (p_id 가 null 이면 추가)
+--  · 계좌번호·PIN 은 비워 둘 수 있음 (학생 회원가입 후 교사가 계좌를 넣는 흐름)
+--  · 비워 두면 기존 값 유지
+--  · 계좌번호가 처음 생기는 순간 잔액 = 초기 잔액, '계좌 만들기' 기록
+drop function if exists public.admin_save_student(uuid, text, text, text, bigint, int, boolean);
 create or replace function public.admin_save_student(
-  p_id uuid, p_name text, p_account_no text, p_pin text,
+  p_id uuid, p_name text, p_school text, p_account_no text, p_pin text,
   p_initial_balance bigint, p_level int, p_is_active boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   st public.students;
   lk text;
+  acc text;
   new_id uuid;
+  opening boolean := false;
 begin
   perform private.require_admin();
   p_name := btrim(coalesce(p_name, ''));
-  p_account_no := regexp_replace(coalesce(p_account_no, ''), '[^0-9]', '', 'g');
+  p_school := btrim(coalesce(p_school, ''));
+  acc := nullif(regexp_replace(coalesce(p_account_no, ''), '[^0-9]', '', 'g'), '');
   if p_name = '' then return private.err('NAME_REQUIRED'); end if;
-  if p_account_no !~ '^[0-9]{4,14}$' then return private.err('ACCOUNT_FORMAT'); end if;
+  if acc is not null and acc !~ '^[0-9]{4,14}$' then return private.err('ACCOUNT_FORMAT'); end if;
   if p_initial_balance is null or p_initial_balance < 0 or p_initial_balance > 100000000 then
     return private.err('BALANCE_INVALID');
   end if;
@@ -617,52 +721,98 @@ begin
   if p_pin is not null and p_pin <> '' and p_pin !~ '^[0-9]{4}$' then
     return private.err('PIN_FORMAT');
   end if;
-  if exists (select 1 from public.students where account_no = p_account_no
+  if acc is not null and exists (select 1 from public.students where account_no = acc
               and id is distinct from p_id) then
     return private.err('ACCOUNT_DUPLICATE');
   end if;
 
   if p_id is null then
-    if p_pin is null or p_pin = '' then return private.err('PIN_REQUIRED'); end if;
-    lk := private.pin_lookup(p_pin);
-    if coalesce(p_is_active, true) and exists (
+    lk := case when p_pin is not null and p_pin <> '' then private.pin_lookup(p_pin) end;
+    if lk is not null and coalesce(p_is_active, true) and exists (
         select 1 from public.students where pin_lookup = lk and is_active) then
       return private.err('PIN_DUPLICATE');
     end if;
-    insert into public.students (name, account_no, pin_lookup, pin_enc,
+    insert into public.students (name, school, account_no, pin_lookup, pin_enc,
                                  initial_balance, balance, level, is_active)
-    values (p_name, p_account_no, lk, private.pin_encrypt(p_pin),
-            p_initial_balance, p_initial_balance, p_level, coalesce(p_is_active, true))
+    values (p_name, p_school, acc, lk, case when lk is not null then private.pin_encrypt(p_pin) end,
+            p_initial_balance, case when acc is not null then p_initial_balance else 0 end,
+            p_level, coalesce(p_is_active, true))
     returning id into new_id;
-    insert into public.ledger (student_id, kind, counterpart, amount, balance_after, memo)
-    values (new_id, 'open', '이룸은행', p_initial_balance, p_initial_balance, '계좌 만들기');
+    if acc is not null then
+      insert into public.ledger (student_id, kind, counterpart, amount, balance_after, memo)
+      values (new_id, 'open', '이룸은행', p_initial_balance, p_initial_balance, '계좌 만들기');
+    end if;
     return jsonb_build_object('ok', true, 'id', new_id);
   end if;
 
   select * into st from public.students where id = p_id for update;
   if not found then return private.err('NOT_FOUND'); end if;
+  acc := coalesce(acc, st.account_no);
+  opening := st.account_no is null and acc is not null;
   lk := case when p_pin is not null and p_pin <> '' then private.pin_lookup(p_pin) else st.pin_lookup end;
-  if coalesce(p_is_active, st.is_active) and exists (
+  if lk is not null and coalesce(p_is_active, st.is_active) and exists (
       select 1 from public.students where pin_lookup = lk and is_active and id <> p_id) then
     return private.err('PIN_DUPLICATE');
   end if;
   update public.students set
     name = p_name,
-    account_no = p_account_no,
+    school = p_school,
+    account_no = acc,
     pin_lookup = lk,
     pin_enc = case when p_pin is not null and p_pin <> '' then private.pin_encrypt(p_pin) else st.pin_enc end,
     initial_balance = p_initial_balance,
+    balance = case when opening then p_initial_balance else st.balance end,
     level = p_level,
     is_active = coalesce(p_is_active, st.is_active),
     updated_at = now()
   where id = p_id;
+  if opening then
+    insert into public.ledger (student_id, kind, counterpart, amount, balance_after, memo)
+    values (p_id, 'open', '이룸은행', p_initial_balance, p_initial_balance, '계좌 만들기');
+  end if;
   -- PIN을 바꾸거나 비활성화하면 그 학생의 기존 로그인은 끊음
   if (p_pin is not null and p_pin <> '') or not coalesce(p_is_active, st.is_active) then
     delete from public.student_sessions where student_id = p_id;
   end if;
-  return jsonb_build_object('ok', true, 'id', p_id);
+  return jsonb_build_object('ok', true, 'id', p_id, 'opened', opening);
 exception when unique_violation then
   return private.err('DUPLICATE');
+end $$;
+
+-- 여러 학생 이름을 한 번에 등록 (회원가입 전 명단)
+create or replace function public.admin_bulk_add(p_names text[], p_school text, p_level int default 1)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare n text; added int := 0; skipped int := 0;
+begin
+  perform private.require_admin();
+  foreach n in array coalesce(p_names, '{}') loop
+    n := btrim(n);
+    if n = '' or char_length(n) > 30 then continue; end if;
+    if exists (select 1 from public.students where name = n and school = btrim(coalesce(p_school, ''))) then
+      skipped := skipped + 1; continue;
+    end if;
+    insert into public.students (name, school, level) values (n, btrim(coalesce(p_school, '')), coalesce(p_level, 1));
+    added := added + 1;
+  end loop;
+  return jsonb_build_object('ok', true, 'added', added, 'skipped', skipped);
+end $$;
+
+-- 학생들이 정한 비밀번호 한꺼번에 보기 (관리자만)
+create or replace function public.admin_list_pins()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return coalesce((select jsonb_object_agg(id, private.pin_decrypt(pin_enc))
+                     from public.students where pin_enc is not null), '{}'::jsonb);
+end $$;
+
+-- 회원가입 받기 켜기/끄기
+create or replace function public.admin_set_signup(p_open boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  update public.app_settings set signup_open = coalesce(p_open, false), updated_at = now() where id = 1;
+  return jsonb_build_object('ok', true);
 end $$;
 
 create or replace function public.admin_reveal_pin(p_id uuid)
@@ -672,6 +822,7 @@ begin
   perform private.require_admin();
   select pin_enc into e from public.students where id = p_id;
   if not found then return private.err('NOT_FOUND'); end if;
+  if e is null then return private.err('NO_PIN_YET'); end if;
   return jsonb_build_object('ok', true, 'pin', private.pin_decrypt(e));
 end $$;
 
@@ -886,9 +1037,9 @@ begin
     -- 잔액을 초기 잔액으로 복구 (거래내역에는 '처음 잔액으로 되돌리기'로 남김)
     insert into public.ledger (student_id, kind, counterpart, amount, balance_after, memo)
     select id, 'adjust', '선생님', initial_balance - balance, initial_balance, '처음 잔액으로 되돌리기'
-      from public.students where balance <> initial_balance;
+      from public.students where balance <> initial_balance and account_no is not null;
     update public.students set balance = initial_balance, updated_at = now()
-     where balance <> initial_balance;
+     where balance <> initial_balance and account_no is not null;
     get diagnostics n_bal = row_count;
   end if;
   if coalesce(p_transactions, false) then

@@ -148,6 +148,15 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
 .info div:last-child{border:0}
 .info span{color:var(--sub)}
 
+/* 회원가입 */
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.pick button{min-height:96px;border-radius:22px;background:#fff;border:3px solid var(--line);font-size:28px;font-weight:900;padding:10px}
+.pick button:active{background:#e3f6f0}
+.pick button.on{border-color:var(--t);background:#e6f7f5;color:var(--t2)}
+.steps{display:flex;gap:8px;justify-content:center}
+.steps i{width:44px;height:8px;border-radius:4px;background:#d4e6e1}
+.steps i.on{background:var(--t)}
+.link-btn{font-size:21px;font-weight:800;color:var(--t2);text-decoration:underline;min-height:56px;padding:0 10px}
 /* 팝업 */
 .dim-bg{position:fixed;inset:0;background:rgba(10,30,35,.5);display:grid;place-items:center;padding:20px;z-index:50;animation:fade .15s}
 .modal{background:#fff;border-radius:28px;width:100%;max-width:560px;padding:28px 24px 22px;text-align:center;display:flex;flex-direction:column;gap:14px}
@@ -204,6 +213,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
     <div class="err" id="login-err" role="alert"></div>
     <div class="pad" id="login-pad"></div>
     <button class="btn pri" id="login-go" style="width:100%;max-width:560px">로그인</button>
+    <button class="btn sec" id="go-signup" style="width:100%;max-width:560px">처음 왔어요 · 회원가입</button>
     <div class="foot">ER BANK · 금융생활 연습용 모의 은행이에요. 실제 돈은 오가지 않아요.</div>
   </section>
 
@@ -309,10 +319,61 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
     <div class="list" id="noti-list"></div>
   </section>
 
+  <!-- 회원가입 -->
+  <section class="scr" id="s-signup" hidden>
+    <div class="back"><button id="su-back" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>회원가입</div>
+    <div class="steps" id="su-steps"><i></i><i></i><i></i><i></i></div>
+    <div class="scr" id="su1" style="padding:0">
+      <div class="q"><small>1단계</small>우리 학교를 골라 주세요</div>
+      <div class="pick" id="su-schools"></div>
+      <div class="err" id="su1-err" role="alert"></div>
+    </div>
+    <div class="scr" id="su2" style="padding:0" hidden>
+      <div class="q"><small>2단계</small>내 이름을 골라 주세요</div>
+      <div class="pick" id="su-names"></div>
+      <div class="err" id="su2-err" role="alert"></div>
+    </div>
+    <div class="scr" id="su3" style="padding:0" hidden>
+      <div class="q"><small id="su3-who"></small>비밀번호 4자리를 정해 주세요</div>
+      <p style="margin:0;text-align:center;color:var(--sub)">로그인하고 돈을 보낼 때 쓰는 나만의 비밀번호예요.</p>
+      <div class="dots" id="su3-dots"><i></i><i></i><i></i><i></i></div>
+      <div class="err" id="su3-err" role="alert"></div>
+      <div class="pad" id="su3-pad"></div>
+      <button class="btn pri" id="su3-next">다음</button>
+    </div>
+    <div class="scr" id="su4" style="padding:0" hidden>
+      <div class="q"><small>마지막 단계</small>비밀번호를 한 번 더 눌러 주세요</div>
+      <p style="margin:0;text-align:center;color:var(--sub)">방금 정한 비밀번호와 똑같이 눌러요.</p>
+      <div class="dots" id="su4-dots"><i></i><i></i><i></i><i></i></div>
+      <div class="err" id="su4-err" role="alert"></div>
+      <div class="pad" id="su4-pad"></div>
+      <button class="btn pri" id="su4-next">회원가입 하기</button>
+    </div>
+    <div class="scr" id="su5" style="padding:0" hidden>
+      <div class="done-ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <div class="done-t">회원가입 완료!</div>
+      <div class="done-s" id="su5-s"></div>
+      <div class="grow"></div>
+      <button class="btn pri" id="su5-go">처음 화면으로</button>
+    </div>
+  </section>
+
+  <!-- 비밀번호 바꾸기 -->
+  <section class="scr" id="s-pin" hidden>
+    <div class="back"><button id="pc-back" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>비밀번호 바꾸기</div>
+    <div class="steps" id="pc-steps"><i></i><i></i><i></i></div>
+    <div class="q" id="pc-q"></div>
+    <div class="dots" id="pc-dots"><i></i><i></i><i></i><i></i></div>
+    <div class="err" id="pc-err" role="alert"></div>
+    <div class="pad" id="pc-pad"></div>
+    <button class="btn pri" id="pc-next">다음</button>
+  </section>
+
   <!-- 나의 정보 -->
   <section class="scr" id="s-me" hidden>
     <div class="back"><button class="go-home" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>나의 정보</div>
     <div class="list info" id="me-info"></div>
+    <button class="btn sec" id="go-pin">비밀번호 바꾸기</button>
     <div class="grow"></div>
     <button class="btn sec" id="logout2">로그아웃</button>
   </section>
@@ -348,7 +409,13 @@ const MSG = {
   TRANSFER_CLOSED: '지금은 보낼 수 없어요. 선생님께 말씀해 주세요.',
   NETWORK: '인터넷 연결이 불안정해요. 잠시 후 다시 눌러 주세요.',
   RETRY: '잠시 후 다시 눌러 주세요.',
-  BAD_REQUEST: '다시 처음부터 해 볼까요?'
+  BAD_REQUEST: '다시 처음부터 해 볼까요?',
+  NO_ACCOUNT_YET: '아직 통장이 없어요. 선생님이 통장을 만들어 주시면 쓸 수 있어요.',
+  SIGNUP_CLOSED: '지금은 회원가입을 할 수 없어요. 선생님께 말씀해 주세요.',
+  PIN_MISMATCH: '비밀번호가 서로 달라요. 처음부터 다시 정해 볼까요?',
+  PIN_TAKEN: '다른 친구가 쓰고 있는 비밀번호예요. 다른 숫자로 정해 주세요.',
+  PIN_SAME: '지금 비밀번호와 같아요. 다른 숫자로 정해 주세요.',
+  ALREADY_SIGNED_UP: '이미 회원가입을 했어요. 로그인해 주세요.'
 };
 const msg = c => MSG[c] || '문제가 생겼어요. 선생님께 말씀해 주세요.';
 
@@ -490,7 +557,11 @@ $('#login-go').onclick = async () => {
   const r = await rpc('student_login', { p_pin: lpin });
   busy(false);
   lpin = ''; dots($('#login-dots'), 0);
-  if (!r || !r.ok) { $('#login-err').textContent = msg(r && r.code); return; }
+  if (!r || !r.ok) {
+    $('#login-err').textContent = r && r.code === 'NO_ACCOUNT_YET'
+      ? `${r.name}님, 회원가입은 되었어요. 선생님이 통장을 만들어 주시면 로그인할 수 있어요.` : msg(r && r.code);
+    return;
+  }
   token = r.token; store.set('erb_token', token);
   lastNoti = -1;   // 첫 상태를 받은 뒤 기존 알림은 팝업하지 않음
   await refresh(true);
@@ -739,6 +810,105 @@ $('#next5').onclick = async () => {
 };
 // STEP 6
 $('#home6').onclick = goHome;
+
+/* ---------- 회원가입 ---------- */
+const su = { step: 1, school: null, id: null, name: '', pin: '', pin2: '' };
+function suStep(n) {
+  su.step = n;
+  for (let i = 1; i <= 5; i++) $('#su' + i).hidden = i !== n;
+  $$('#su-steps i').forEach((d, i) => d.classList.toggle('on', i < Math.min(n, 4)));
+  $('#su-steps').style.visibility = n === 5 ? 'hidden' : 'visible';
+  $('#su-back').style.visibility = n === 5 ? 'hidden' : 'visible';
+  $$('#s-signup .err').forEach(e => e.textContent = '');
+  if (n === 3) { su.pin = ''; dots($('#su3-dots'), 0); $('#su3-who').textContent = `${su.name}님`; }
+  if (n === 4) { su.pin2 = ''; dots($('#su4-dots'), 0); }
+  window.scrollTo(0, 0);
+}
+$('#go-signup').onclick = async () => {
+  $('#login-err').textContent = '';
+  busy(true);
+  const r = await rpc('student_signup_options', {});
+  busy(false);
+  if (!r || !r.ok) { $('#login-err').textContent = msg(r && r.code); return; }
+  if (!r.schools.length) { $('#login-err').textContent = '회원가입할 이름이 없어요. 선생님께 말씀해 주세요.'; return; }
+  Object.assign(su, { school: null, id: null, name: '', pin: '', pin2: '' });
+  $('#su-schools').innerHTML = r.schools.map((sc, i) => `<button data-i="${i}">${esc(sc || '우리 학교')}</button>`).join('');
+  $('#su-schools').onclick = e => { const b = e.target.closest('button'); if (b) pickSchool(r.schools[b.dataset.i]); };
+  show('s-signup'); suStep(1);
+};
+async function pickSchool(sc) {
+  su.school = sc;
+  busy(true);
+  const r = await rpc('student_signup_names', { p_school: sc });
+  busy(false);
+  if (!r || !r.ok) { $('#su1-err').textContent = msg(r && r.code); return; }
+  if (!r.names.length) { $('#su1-err').textContent = '이 학교에는 회원가입할 이름이 없어요.'; return; }
+  $('#su-names').innerHTML = r.names.map((n, i) => `<button data-i="${i}">${esc(n.name)}</button>`).join('');
+  $('#su-names').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const n = r.names[b.dataset.i];
+    modal(`<h2>${esc(n.name)}님이 맞나요?</h2><p>내 이름이 맞는지 확인해 주세요.</p>
+      <div class="btns"><button class="btn sec" id="nm-no">아니요</button><button class="btn pri" id="nm-yes">네, 맞아요</button></div>`, (m, close) => {
+      m.querySelector('#nm-no').onclick = close;
+      m.querySelector('#nm-yes').onclick = () => { close(); su.id = n.id; su.name = n.name; suStep(3); };
+    });
+  };
+  suStep(2);
+}
+makePad($('#su3-pad'), k => { su.pin = edit(su.pin, k, 4); dots($('#su3-dots'), su.pin.length); $('#su3-err').textContent = ''; });
+$('#su3-next').onclick = () => {
+  if (su.pin.length < 4) { $('#su3-err').textContent = '숫자 4개를 모두 눌러 주세요.'; return; }
+  suStep(4);
+};
+makePad($('#su4-pad'), k => { su.pin2 = edit(su.pin2, k, 4); dots($('#su4-dots'), su.pin2.length); $('#su4-err').textContent = ''; });
+$('#su4-next').onclick = async () => {
+  if (su.pin2.length < 4) { $('#su4-err').textContent = '숫자 4개를 모두 눌러 주세요.'; return; }
+  if (su.pin2 !== su.pin) { suStep(3); $('#su3-err').textContent = msg('PIN_MISMATCH'); return; }
+  busy(true, '회원가입 하는 중');
+  const r = await rpc('student_signup', { p_student_id: su.id, p_pin: su.pin, p_pin2: su.pin2 });
+  busy(false);
+  if (r && r.ok) {
+    $('#su5-s').textContent = r.has_account ? `${r.name}님, 이제 비밀번호로 로그인해 보세요!`
+      : `${r.name}님, 반가워요! 선생님이 통장을 만들어 주시면 로그인할 수 있어요.`;
+    su.pin = su.pin2 = '';
+    suStep(5); return;
+  }
+  const c = r && r.code;
+  if (c === 'PIN_TAKEN' || c === 'PIN_MISMATCH' || c === 'PIN_FORMAT') { suStep(3); $('#su3-err').textContent = msg(c); return; }
+  alertBox('회원가입을 못 했어요', msg(c), () => show('s-login'));
+};
+$('#su5-go').onclick = () => show('s-login');
+$('#su-back').onclick = () => { if (su.step <= 1) show('s-login'); else suStep(su.step - 1); };
+
+/* ---------- 비밀번호 바꾸기 ---------- */
+const pc = { step: 1, old: '', a: '', b: '' };
+const PCQ = ['지금 비밀번호 4자리를 눌러 주세요', '새 비밀번호 4자리를 정해 주세요', '새 비밀번호를 한 번 더 눌러 주세요'];
+function pcStep(n) {
+  pc.step = n; $('#pc-q').textContent = PCQ[n - 1];
+  $$('#pc-steps i').forEach((d, i) => d.classList.toggle('on', i < n));
+  $('#pc-next').textContent = n === 3 ? '바꾸기' : '다음';
+  dots($('#pc-dots'), cur().length); $('#pc-err').textContent = '';
+}
+const cur = () => pc.step === 1 ? pc.old : pc.step === 2 ? pc.a : pc.b;
+function setCur(v) { if (pc.step === 1) pc.old = v; else if (pc.step === 2) pc.a = v; else pc.b = v; }
+makePad($('#pc-pad'), k => { setCur(edit(cur(), k, 4)); dots($('#pc-dots'), cur().length); $('#pc-err').textContent = ''; });
+$('#go-pin').onclick = () => { Object.assign(pc, { old: '', a: '', b: '' }); show('s-pin'); pcStep(1); };
+$('#pc-back').onclick = () => { if (pc.step === 1) $('#m-me').click(); else { setCur(''); pcStep(pc.step - 1); setCur(''); dots($('#pc-dots'), 0); } };
+$('#pc-next').onclick = async () => {
+  if (cur().length < 4) { $('#pc-err').textContent = '숫자 4개를 모두 눌러 주세요.'; return; }
+  if (pc.step === 2 && pc.a === pc.old) { pc.a = ''; pcStep(2); $('#pc-err').textContent = msg('PIN_SAME'); return; }
+  if (pc.step < 3) { pcStep(pc.step + 1); return; }
+  if (pc.a !== pc.b) { pc.a = pc.b = ''; pcStep(2); $('#pc-err').textContent = msg('PIN_MISMATCH'); return; }
+  busy(true, '비밀번호를 바꾸는 중');
+  const r = await rpc('student_change_pin', { p_token: token, p_old: pc.old, p_new: pc.a, p_new2: pc.b });
+  busy(false);
+  if (r && r.ok) { Object.assign(pc, { old: '', a: '', b: '' }); alertBox('비밀번호를 바꿨어요', '다음 로그인부터 새 비밀번호를 써요.', () => goHome()); return; }
+  const c = r && r.code;
+  if (c === 'WRONG_PIN') { Object.assign(pc, { old: '', a: '', b: '' }); pcStep(1); $('#pc-err').textContent = '지금 비밀번호가 맞지 않습니다.'; return; }
+  if (c === 'PIN_TAKEN' || c === 'PIN_SAME' || c === 'PIN_FORMAT') { pc.a = pc.b = ''; pcStep(2); $('#pc-err').textContent = msg(c); return; }
+  if (['SESSION_EXPIRED', 'ACCOUNT_INACTIVE', 'CLASS_CLOSED', 'NO_ACCOUNT_YET'].includes(c)) return logout(msg(c));
+  $('#pc-err').textContent = msg(c);
+};
 
 /* ---------- 자동 로그아웃 ---------- */
 let idleLimit = 300, idle = 0, warnOpen = false;

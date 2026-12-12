@@ -80,6 +80,10 @@ tr.click:hover td{background:#f6fbfa}
 .sw{width:52px;height:30px;border-radius:15px;background:#cfd8d6;position:relative;transition:.2s}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .sw.on{background:var(--g)} .sw.on::after{left:25px}
+.pinc{font-variant-numeric:tabular-nums;font-weight:800;letter-spacing:3px;color:var(--deep)}
+.st-ok{color:#087f5b;font-weight:800}.st-wait{color:#b35c00;font-weight:800}
+.sigbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 16px;margin-bottom:14px}
+.sigbar b{font-size:16px}.sigbar span{color:var(--sub);font-size:14px;flex:1;min-width:200px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#cfd8d6;margin-right:6px}
 .dot.on{background:#20c997;box-shadow:0 0 0 3px #c3fae8}
 .acts{display:flex;gap:6px;flex-wrap:wrap}
@@ -208,6 +212,7 @@ const ERR = {
   PIN_FORMAT: 'PIN은 숫자 4자리로 입력해 주세요.', PIN_REQUIRED: '새 학생은 PIN을 꼭 정해 주세요.',
   PIN_DUPLICATE: '다른 활성 계좌가 이미 쓰고 있는 PIN이에요. 다른 숫자를 정해 주세요.',
   ACCOUNT_DUPLICATE: '이미 있는 계좌번호예요.', DUPLICATE: '계좌번호나 PIN이 겹쳐요.', NOT_FOUND: '학생을 찾을 수 없어요.',
+  NO_PIN_YET: '아직 회원가입을 하지 않아서 비밀번호가 없어요.',
   NETWORK: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.', NOT_ADMIN: '관리자 권한이 필요해요.', IDLE_INVALID: '자동 로그아웃 시간은 1~60분이에요.'
 };
 const emsg = c => ERR[c] || ('문제가 생겼어요' + (c ? ` (${c})` : ''));
@@ -419,29 +424,58 @@ async function txDetail(id) {
 }
 
 /* ---------- 학생·계좌 관리 ---------- */
+let pins = null, pinTimer = null;
 async function vStudents() {
   const m = $('#main');
-  m.innerHTML = `<h2>학생·계좌 관리</h2><p class="lead">학생을 등록하고 계좌, PIN, 잔액, 레벨을 관리해요. 레벨을 바꾸면 학생 화면에 몇 초 안에 반영돼요.</p>
-    <div class="toolbar"><button class="btn pri" id="add">＋ 학생 추가</button><div class="sp"></div>
+  await loadDash();
+  const open = dash && dash.settings.signup_open;
+  m.innerHTML = `<h2>학생·계좌 관리</h2><p class="lead">① 학생 이름 등록 → ② 학생이 학생용 앱에서 회원가입(비밀번호 설정) → ③ 선생님이 "계좌 만들기"로 계좌 연결</p>
+    <div class="sigbar"><button class="sw ${open ? 'on' : ''}" id="sig-sw" aria-label="회원가입 받기"></button>
+      <b>회원가입 받기 ${open ? '켜짐' : '꺼짐'}</b>
+      <span>${open ? '학생용 앱에서 학교·이름을 고르고 비밀번호를 정할 수 있어요. 가입이 끝나면 꺼 두세요.' : '켜면 학생용 앱 "처음 왔어요 · 회원가입"에 아직 가입하지 않은 학생 이름이 보여요.'}</span></div>
+    <div class="toolbar"><button class="btn pri" id="add">＋ 학생 추가</button><button class="btn sec" id="bulk">명단 한 번에 추가</button>
+      <button class="btn sec" id="pin-all">${pins ? '비밀번호 가리기' : '비밀번호 보기'}</button><div class="sp"></div>
       <button class="btn sec sm" id="all1">전체 레벨 1</button><button class="btn sec sm" id="all2">전체 레벨 2</button></div>
     <div class="box scroll"><table class="stack" id="st-table"></table></div>`;
+  $('#sig-sw').onclick = async () => { await rpc('admin_set_signup', { p_open: !open }); vStudents(); };
   $('#add').onclick = () => studentForm(null);
+  $('#bulk').onclick = bulkForm;
+  $('#pin-all').onclick = togglePins;
   $('#all1').onclick = () => setAll(1); $('#all2').onclick = () => setAll(2);
   await drawStudents();
 }
+async function togglePins() {
+  clearTimeout(pinTimer);
+  if (pins) { pins = null; vStudents(); return; }
+  if (!await confirmBox({ title: '학생 비밀번호를 볼까요?', text: '학생들이 화면을 보지 않을 때 확인해 주세요. 1분 뒤 자동으로 가려져요.', ok: '비밀번호 보기' })) return;
+  const r = await rpc('admin_list_pins');
+  if (isErr(r)) { info('확인하지 못했어요', esc(emsg(r && r.code))); return; }
+  pins = r; vStudents();
+  pinTimer = setTimeout(() => { pins = null; if (view === 'students') vStudents(); }, 60000);
+}
 async function setAll(l) { if (await confirmBox({ title: `모든 학생을 레벨 ${l}로 바꿀까요?`, text: l === 1 ? '노란 테두리와 단계별 안내가 모두에게 보여요.' : '안내 없이 스스로 해 보는 모드예요.' })) { await rpc('admin_set_level_all', { p_level: l }); drawStudents(); } }
+const schoolsList = () => [...new Set(students.map(s => s.school).filter(Boolean))];
+let lastSchool = '';
+try { lastSchool = localStorage.getItem('erb_school') || ''; } catch (e) {}
+const rememberSchool = v => { lastSchool = v; try { localStorage.setItem('erb_school', v); } catch (e) {} };
 async function drawStudents() {
   await loadStudents();
   const t = $('#st-table'); if (!t) return;
-  if (!students.length) { t.innerHTML = '<tbody><tr><td class="empty">아직 등록된 학생이 없어요. "학생 추가"를 눌러 시작해 주세요.</td></tr></tbody>'; return; }
-  t.innerHTML = `<thead><tr><th>이름</th><th>계좌번호</th><th>레벨</th><th class="num">초기 잔액</th><th class="num">현재 잔액</th><th>계좌</th><th>접속</th><th>관리</th></tr></thead><tbody>` +
-    students.map(s => `<tr data-id="${esc(s.id)}">
-      <td data-l="이름"><b>${esc(s.name)}</b>님</td><td data-l="계좌번호">${esc(s.account_no)}</td>
+  if (!students.length) { t.innerHTML = '<tbody><tr><td class="empty">아직 등록된 학생이 없어요. "학생 추가"나 "명단 한 번에 추가"로 이름을 넣어 주세요.</td></tr></tbody>'; return; }
+  t.innerHTML = `<thead><tr><th>이름</th><th>학교</th><th>회원가입</th><th>비밀번호</th><th>계좌번호</th><th>레벨</th><th class="num">초기 잔액</th><th class="num">현재 잔액</th><th>계좌</th><th>접속</th><th>관리</th></tr></thead><tbody>` +
+    students.map(s => {
+      const pin = !s.signed_up ? '<span style="color:var(--muted)">-</span>' : pins ? `<span class="pinc">${esc(pins[s.id] || '')}</span>` : '<span class="pinc">●●●●</span>';
+      return `<tr data-id="${esc(s.id)}">
+      <td data-l="이름"><b>${esc(s.name)}</b>님</td><td data-l="학교">${esc(s.school || '-')}</td>
+      <td data-l="회원가입">${s.signed_up ? '<span class="st-ok">✓ 가입 완료</span>' : '<span class="st-wait">가입 전</span>'}</td>
+      <td data-l="비밀번호">${pin}</td>
+      <td data-l="계좌번호">${s.account_no ? esc(s.account_no) : `<button class="btn sm pri" data-a="open" ${s.signed_up ? '' : 'title="회원가입 전에도 만들 수 있어요"'}>계좌 만들기</button>`}</td>
       <td data-l="레벨"><span class="seg"><button class="${s.level == 1 ? 'on l1' : ''}" data-a="l1">1</button><button class="${s.level == 2 ? 'on' : ''}" data-a="l2">2</button></span></td>
-      <td class="num" data-l="초기 잔액">${won(s.initial_balance)}원</td><td class="num" data-l="현재 잔액"><b>${won(s.balance)}원</b></td>
+      <td class="num" data-l="초기 잔액">${s.account_no ? won(s.initial_balance) + '원' : '-'}</td><td class="num" data-l="현재 잔액"><b>${s.account_no ? won(s.balance) + '원' : '-'}</b></td>
       <td data-l="계좌"><button class="sw ${s.is_active ? 'on' : ''}" data-a="act" aria-label="활성화"></button></td>
       <td data-l="접속"><span class="dot ${s.online ? 'on' : ''}"></span>${s.online ? '접속 중' : '-'}</td>
-      <td data-l="관리"><div class="acts"><button class="btn sm sec" data-a="edit">수정</button><button class="btn sm sec" data-a="pin">PIN</button><button class="btn sm sec" data-a="bal">잔액</button><button class="btn sm sec" data-a="hist">내역</button></div></td></tr>`).join('') + '</tbody>';
+      <td data-l="관리"><div class="acts"><button class="btn sm sec" data-a="edit">수정</button><button class="btn sm sec" data-a="pin">PIN</button>${s.account_no ? '<button class="btn sm sec" data-a="bal">잔액</button><button class="btn sm sec" data-a="hist">내역</button>' : ''}</div></td></tr>`;
+    }).join('') + '</tbody>';
   t.onclick = async e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const s = students.find(x => x.id === b.closest('tr').dataset.id); if (!s) return;
@@ -452,8 +486,9 @@ async function drawStudents() {
       if (isErr(r)) info('바꾸지 못했어요', esc(emsg(r && r.code)));
       drawStudents();
     }
+    if (a === 'open') openForm(s);
     if (a === 'edit') studentForm(s);
-    if (a === 'pin') revealPin(s);
+    if (a === 'pin') { if (!s.signed_up) info('아직 비밀번호가 없어요', `${esc(s.name)}님은 아직 회원가입 전이에요. 학생이 회원가입을 하거나, "수정"에서 선생님이 비밀번호를 정해 줄 수 있어요.`); else revealPin(s); }
     if (a === 'bal') adjustForm(s);
     if (a === 'hist') { go('ledger'); setTimeout(() => { $('#f-st').value = s.id; runLedger(); }, 50); }
   };
@@ -462,18 +497,61 @@ function genAccount() {
   for (let i = 0; i < 50; i++) { const n = String(100000 + Math.floor(Math.random() * 900000)); if (!students.some(s => s.account_no === n)) return n; }
   return String(Date.now()).slice(-8);
 }
+const saveArgs = (s, over) => Object.assign({ p_id: s.id, p_name: s.name, p_school: s.school || '', p_account_no: s.account_no || null, p_pin: null,
+  p_initial_balance: Number(s.initial_balance) || 0, p_level: Number(s.level) || 1, p_is_active: s.is_active }, over);
+function openForm(s) {
+  modal(`<h3>${esc(s.name)}님 계좌 만들기</h3>
+    ${s.signed_up ? '' : '<div class="warnline">아직 회원가입 전이에요. 계좌를 먼저 만들어 두면, 학생이 회원가입한 뒤 바로 로그인할 수 있어요.</div>'}
+    <div class="fg">
+      <label>계좌번호 (숫자 4~14자리)<input id="o-acc" inputmode="numeric" maxlength="14" value="${genAccount()}"></label>
+      <label>처음 넣어 줄 돈 (초기 잔액, 원)<input id="o-init" inputmode="numeric" value="10000"></label>
+    </div>
+    <p style="margin:0;color:var(--sub);font-size:14px">계좌번호는 자동으로 제안돼요. 원하는 번호로 바꿔도 돼요.</p>
+    <div class="merr" id="o-err"></div>
+    <div class="ft"><button class="btn sec" id="o-x">취소</button><button class="btn pri" id="o-ok">계좌 만들기</button></div>`, (m, close) => {
+    m.querySelector('#o-x').onclick = close;
+    m.querySelector('#o-ok').onclick = async () => {
+      const r = await rpc('admin_save_student', saveArgs(s, { p_account_no: m.querySelector('#o-acc').value, p_initial_balance: Number(m.querySelector('#o-init').value.replace(/[^0-9]/g, '')) }));
+      if (isErr(r)) { m.querySelector('#o-err').textContent = emsg(r && r.code); return; }
+      close(); drawStudents();
+    };
+  });
+}
+function bulkForm() {
+  modal(`<h3>명단 한 번에 추가</h3>
+    <label>학교 이름<input id="b-sc" list="dl-sc" value="${esc(lastSchool)}" placeholder="예: 한가람초등학교"><datalist id="dl-sc">${schoolsList().map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
+    <label>학생 이름 (한 줄에 한 명씩)<textarea id="b-names" rows="8" style="border:1.5px solid var(--line);border-radius:12px;padding:10px;font:inherit;width:100%" placeholder="김민수&#10;이서연&#10;박지호"></textarea></label>
+    <label>학습 레벨<select id="b-lv"><option value="1">레벨 1 · 단계별 안내</option><option value="2">레벨 2 · 혼자 하기</option></select></label>
+    <p style="margin:0;color:var(--sub);font-size:14px">이름만 먼저 등록돼요. 학생이 회원가입에서 이 학교와 이름을 골라 비밀번호를 정해요.</p>
+    <div class="merr" id="b-err"></div>
+    <div class="ft"><button class="btn sec" id="b-x">취소</button><button class="btn pri" id="b-ok">등록하기</button></div>`, (m, close) => {
+    m.querySelector('#b-x').onclick = close;
+    m.querySelector('#b-ok').onclick = async () => {
+      const names = m.querySelector('#b-names').value.split(/\n|,/).map(x => x.trim()).filter(Boolean);
+      const sc = m.querySelector('#b-sc').value.trim();
+      if (!sc) { m.querySelector('#b-err').textContent = '학교 이름을 적어 주세요.'; return; }
+      if (!names.length) { m.querySelector('#b-err').textContent = '학생 이름을 한 명 이상 적어 주세요.'; return; }
+      const r = await rpc('admin_bulk_add', { p_names: names, p_school: sc, p_level: Number(m.querySelector('#b-lv').value) });
+      if (isErr(r)) { m.querySelector('#b-err').textContent = emsg(r && r.code); return; }
+      rememberSchool(sc); close();
+      info('등록했어요', `${r.added}명을 등록했어요.${r.skipped ? ` (이미 있는 이름 ${r.skipped}명은 건너뛰었어요)` : ''}<br>회원가입을 받으려면 위쪽 "회원가입 받기"를 켜 주세요.`);
+      drawStudents();
+    };
+  });
+}
 function studentForm(s) {
   const isNew = !s;
   modal(`<h3>${isNew ? '학생 추가' : `${esc(s.name)}님 정보 수정`}</h3>
     <div class="fg">
-      <label class="full">학생 이름<input id="f-name" maxlength="30" value="${esc(s ? s.name : '')}" placeholder="예: 김민수"></label>
-      <label>계좌번호 (숫자 4~14자리)<input id="f-acc" inputmode="numeric" maxlength="14" value="${esc(s ? s.account_no : genAccount())}"></label>
-      <label>로그인 PIN (숫자 4자리)<input id="f-pin" inputmode="numeric" maxlength="4" placeholder="${isNew ? '예: 1234' : '바꿀 때만 입력'}"></label>
+      <label>학생 이름<input id="f-name" maxlength="30" value="${esc(s ? s.name : '')}" placeholder="예: 김민수"></label>
+      <label>학교 이름<input id="f-sc" list="dl-sc2" maxlength="40" value="${esc(s ? s.school : lastSchool)}" placeholder="예: 한가람초등학교"><datalist id="dl-sc2">${schoolsList().map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
+      <label>계좌번호 (선택 · 숫자 4~14자리)<input id="f-acc" inputmode="numeric" maxlength="14" value="${esc(s && s.account_no ? s.account_no : '')}" placeholder="비워 두면 나중에 만들어요" ${s && s.account_no ? '' : ''}></label>
+      <label>비밀번호 PIN (선택 · 숫자 4자리)<input id="f-pin" inputmode="numeric" maxlength="4" placeholder="${s && s.signed_up ? '바꿀 때만 입력' : '비워 두면 학생이 회원가입 때 정해요'}"></label>
       <label>초기 잔액 (원)<input id="f-init" inputmode="numeric" value="${s ? s.initial_balance : 10000}"></label>
       <label>학습 레벨<select id="f-lv"><option value="1">레벨 1 · 단계별 안내</option><option value="2">레벨 2 · 혼자 하기</option></select></label>
       <label class="chk full"><input type="checkbox" id="f-act" ${!s || s.is_active ? 'checked' : ''}> 계좌 활성화 (끄면 로그인·입금이 막혀요)</label>
     </div>
-    ${isNew ? '<p style="margin:0;color:var(--sub);font-size:14px">처음 잔액은 초기 잔액과 같게 시작해요.</p>' : '<p style="margin:0;color:var(--sub);font-size:14px">초기 잔액을 바꿔도 현재 잔액은 그대로예요. 현재 잔액은 "잔액" 버튼으로 조정해요.</p>'}
+    <p style="margin:0;color:var(--sub);font-size:14px">${isNew ? '이름과 학교만 넣으면 학생이 회원가입으로 비밀번호를 정할 수 있어요.' : '초기 잔액을 바꿔도 현재 잔액은 그대로예요. 현재 잔액은 "잔액" 버튼으로 조정해요.'}</p>
     <div class="merr" id="f-err" role="alert"></div>
     <div class="ft">${isNew ? '' : '<button class="btn red" id="f-del">학생 삭제</button>'}<div class="sp"></div><button class="btn sec" id="f-x">취소</button><button class="btn pri" id="f-ok">${isNew ? '등록하기' : '저장하기'}</button></div>`,
     (m, close) => {
@@ -483,11 +561,13 @@ function studentForm(s) {
         const pin = m.querySelector('#f-pin').value.trim();
         const init = Number(m.querySelector('#f-init').value.replace(/[^0-9]/g, ''));
         if (pin && !/^[0-9]{4}$/.test(pin)) { m.querySelector('#f-err').textContent = emsg('PIN_FORMAT'); return; }
+        const sc = m.querySelector('#f-sc').value.trim();
         const r = await rpc('admin_save_student', {
-          p_id: s ? s.id : null, p_name: m.querySelector('#f-name').value, p_account_no: m.querySelector('#f-acc').value,
+          p_id: s ? s.id : null, p_name: m.querySelector('#f-name').value, p_school: sc, p_account_no: m.querySelector('#f-acc').value || null,
           p_pin: pin || null, p_initial_balance: init, p_level: Number(m.querySelector('#f-lv').value), p_is_active: m.querySelector('#f-act').checked
         });
         if (isErr(r)) { m.querySelector('#f-err').textContent = emsg(r && r.code); return; }
+        if (sc) rememberSchool(sc);
         close(); drawStudents();
       };
       const del = m.querySelector('#f-del');
@@ -602,12 +682,14 @@ async function vClass() {
         <div style="display:flex;flex-direction:column;gap:8px">
           <div class="${students.length ? 'okline' : 'warnline'}">참여 학생 ${students.length}명 · 활성 계좌 ${act.length}개${inactive ? ` · 비활성 ${inactive}개` : ''}</div>
           <div class="${diff ? 'warnline' : 'okline'}">${diff ? `현재 잔액이 초기 잔액과 다른 학생 ${diff}명 (필요하면 아래에서 잔액을 복구하세요)` : '모든 학생의 잔액이 초기 잔액과 같아요'}</div>
+          ${(() => { const ns = students.filter(s => !s.signed_up).length, na = students.filter(s => !s.account_no).length;
+            return `<div class="${ns || na ? 'warnline' : 'okline'}">${ns || na ? `회원가입 전 ${ns}명 · 계좌 없는 학생 ${na}명 (학생·계좌 관리에서 확인하세요)` : '모든 학생이 회원가입과 계좌 연결을 마쳤어요'}</div>`; })()}
           <div class="okline">레벨 1: ${students.filter(s => s.level == 1).length}명 · 레벨 2: ${students.filter(s => s.level == 2).length}명</div>
         </div>
       </div>
     </div>
     <div class="box scroll" style="margin-top:16px"><h3>학생별 확인</h3><table class="stack">${students.length ? `<thead><tr><th>이름</th><th>계좌</th><th>계좌번호</th><th class="num">초기 잔액</th><th class="num">현재 잔액</th><th>레벨</th><th>접속</th></tr></thead><tbody>` +
-      students.map(s => `<tr><td data-l="이름"><b>${esc(s.name)}</b>님</td><td data-l="계좌">${s.is_active ? '✅ 활성' : '⛔ 비활성'}</td><td data-l="계좌번호">${esc(s.account_no)}</td><td class="num" data-l="초기 잔액">${won(s.initial_balance)}원</td><td class="num" data-l="현재 잔액">${won(s.balance)}원</td><td data-l="레벨">레벨 ${s.level}</td><td data-l="접속"><span class="dot ${s.online ? 'on' : ''}"></span>${s.online ? '접속 중' : '-'}</td></tr>`).join('') + '</tbody>'
+      students.map(s => `<tr><td data-l="이름"><b>${esc(s.name)}</b>님</td><td data-l="계좌">${!s.account_no ? '⏳ 계좌 없음' : s.is_active ? '✅ 활성' : '⛔ 비활성'}</td><td data-l="계좌번호">${esc(s.account_no || '-')}</td><td class="num" data-l="초기 잔액">${won(s.initial_balance)}원</td><td class="num" data-l="현재 잔액">${won(s.balance)}원</td><td data-l="레벨">레벨 ${s.level}</td><td data-l="접속"><span class="dot ${s.online ? 'on' : ''}"></span>${s.online ? '접속 중' : '-'}</td></tr>`).join('') + '</tbody>'
       : '<tbody><tr><td class="empty">학생을 먼저 등록해 주세요.</td></tr></tbody>'}</table></div>
 
     <div class="box" style="margin-top:16px"><h3>설정</h3>

@@ -793,7 +793,7 @@ begin
   perform private.require_admin();
   return coalesce((
     select jsonb_agg(x order by x.created_at) from (
-      select s.id, s.name, s.school, s.account_no, s.initial_balance, s.balance, s.level, s.is_active,
+      select s.id, s.name, s.school, s.account_no, s.membership_no, s.initial_balance, s.balance, s.level, s.is_active,
              s.created_at, s.updated_at, (s.pin_lookup is not null) as signed_up,
              (select count(*) from public.transfers t where t.from_student = s.id) as sent_count,
              (select coalesce(sum(amount), 0) from public.transfers t where t.from_student = s.id) as sent_total,
@@ -899,7 +899,7 @@ drop function if exists public.admin_bulk_add(text[], text, int);
 create or replace function public.admin_bulk_add(p_rows jsonb, p_school text, p_initial_balance bigint default 10000)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  r jsonb; nm text; acc text; lv int; added int := 0; errs jsonb := '[]'::jsonb; new_id uuid;
+  r jsonb; nm text; acc text; mem text; lv int; added int := 0; errs jsonb := '[]'::jsonb; new_id uuid;
   sc text := btrim(coalesce(p_school, ''));
   init bigint := greatest(coalesce(p_initial_balance, 0), 0);
 begin
@@ -909,6 +909,7 @@ begin
     nm := btrim(coalesce(r->>'name', ''));
     acc := nullif(regexp_replace(coalesce(r->>'account', ''), '[^0-9]', '', 'g'), '');
     lv := case when r->>'level' in ('1', '2') then (r->>'level')::int else 1 end;
+    mem := nullif(regexp_replace(coalesce(r->>'membership', ''), '[^0-9]', '', 'g'), '');
     if nm = '' or char_length(nm) > 30 then
       errs := errs || jsonb_build_object('name', nm, 'reason', '이름이 비었거나 너무 길어요'); continue;
     end if;
@@ -918,12 +919,18 @@ begin
     if acc is not null and exists (select 1 from public.students where account_no = acc) then
       errs := errs || jsonb_build_object('name', nm, 'reason', '이미 있는 계좌번호예요 (' || acc || ')'); continue;
     end if;
+    if mem is not null and mem !~ '^[0-9]{4,10}$' then
+      errs := errs || jsonb_build_object('name', nm, 'reason', '멤버십 번호는 숫자 4~10자리예요'); continue;
+    end if;
+    if mem is not null and exists (select 1 from public.students where membership_no = mem) then
+      errs := errs || jsonb_build_object('name', nm, 'reason', '이미 쓰는 멤버십 번호예요 (' || mem || ')'); continue;
+    end if;
     if exists (select 1 from public.students where school = sc and name = nm
                 and (acc is null or account_no is not distinct from acc)) then
       errs := errs || jsonb_build_object('name', nm, 'reason', '이미 등록된 학생이에요'); continue;
     end if;
-    insert into public.students (name, school, account_no, initial_balance, balance, level)
-    values (nm, sc, acc, init, case when acc is not null then init else 0 end, lv)
+    insert into public.students (name, school, account_no, initial_balance, balance, level, membership_no)
+    values (nm, sc, acc, init, case when acc is not null then init else 0 end, lv, mem)
     returning id into new_id;
     if acc is not null then
       insert into public.ledger (student_id, kind, counterpart, amount, balance_after, memo)
@@ -1419,6 +1426,161 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
+--  바코드 키오스크(이룸반 미니장터) 연동
+--   · 학생마다 멤버십 번호(예: 040210)를 붙여 둠
+--   · 키오스크는 교사가 만든 '연결 코드'로만 접속 (로그인 없는 화면이라서)
+--   · 키오스크에서: 통장 잔액 보기, 이룸은행 결제(멤버십 번호만으로), 5% 적립금 통장 입금
+-- ---------------------------------------------------------------------
+alter table public.students add column if not exists membership_no text;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'students_membership_no_format') then
+    alter table public.students add constraint students_membership_no_format check (membership_no is null or membership_no ~ '^[0-9]{4,10}$');
+  end if;
+end $$;
+create unique index if not exists students_membership_no_key on public.students (membership_no) where membership_no is not null;
+
+alter table public.app_settings add column if not exists kiosk_key text;
+
+create table if not exists public.kiosk_orders (
+  id bigserial primary key,
+  request_id uuid not null unique,
+  student_id uuid references public.students(id) on delete set null,
+  method text not null check (method in ('bank', 'card', 'cash')),
+  amount bigint not null check (amount >= 0),
+  earned bigint not null default 0,
+  items text,
+  created_at timestamptz not null default now()
+);
+alter table public.kiosk_orders enable row level security;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on public.kiosk_orders from anon, authenticated';
+  end if;
+end $$;
+
+create or replace function private.kiosk_check(p_key text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(p_key, '') <> '' and upper(btrim(p_key)) = (select kiosk_key from public.app_settings where id = 1)
+$$;
+
+-- 교사: 멤버십 번호 정하기 / 키오스크 연결 코드
+create or replace function public.admin_set_membership(p_id uuid, p_membership text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m text := nullif(regexp_replace(coalesce(p_membership, ''), '[^0-9]', '', 'g'), '');
+begin
+  perform private.require_admin();
+  if m is not null and m !~ '^[0-9]{4,10}$' then return private.err('MEMBERSHIP_INVALID'); end if;
+  if m is not null and exists (select 1 from public.students where membership_no = m and id <> p_id) then
+    return private.err('MEMBERSHIP_TAKEN');
+  end if;
+  update public.students set membership_no = m, updated_at = now() where id = p_id and not is_teacher;
+  if not found then return private.err('NOT_FOUND'); end if;
+  return jsonb_build_object('ok', true, 'membership_no', m);
+end $$;
+
+create or replace function public.admin_kiosk_key(p_new boolean default false)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare k text;
+begin
+  perform private.require_admin();
+  select kiosk_key into k from public.app_settings where id = 1;
+  if k is null or coalesce(p_new, false) then
+    k := upper(substr(translate(encode(extensions.gen_random_bytes(12), 'base64'), '+/=0O1IL', ''), 1, 8));
+    update public.app_settings set kiosk_key = k, updated_at = now() where id = 1;
+  end if;
+  return jsonb_build_object('ok', true, 'key', k,
+    'store', (select jsonb_build_object('name', name, 'bank', bank, 'account_no', account_no)
+                from public.students where is_teacher and is_active limit 1));
+end $$;
+
+-- 키오스크: 멤버십으로 학생·잔액 확인
+create or replace function public.kiosk_member(p_key text, p_membership text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare st public.students; m text := regexp_replace(coalesce(p_membership, ''), '[^0-9]', '', 'g');
+begin
+  if not private.kiosk_check(p_key) then return private.err('BAD_KEY'); end if;
+  select * into st from public.students where membership_no = m and not is_teacher;
+  if not found then return private.err('NO_MEMBER'); end if;
+  if not st.is_active then return private.err('ACCOUNT_INACTIVE'); end if;
+  if st.account_no is null then return private.err('NO_ACCOUNT_YET'); end if;
+  return jsonb_build_object('ok', true, 'name', st.name, 'balance', st.balance,
+    'can_pay', true,
+    'store_ready', exists (select 1 from public.students where is_teacher and is_active and account_no is not null));
+end $$;
+
+-- 키오스크: 결제 마무리 (이룸은행 결제면 통장에서 빼서 선생님 계좌로) + 5% 적립금 통장 입금
+create or replace function public.kiosk_checkout(
+  p_key text, p_request_id uuid, p_membership text, p_method text, p_pin text, p_amount bigint, p_items text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  st public.students; store public.students; prev public.kiosk_orders;
+  m text := regexp_replace(coalesce(p_membership, ''), '[^0-9]', '', 'g');
+  amt bigint := coalesce(p_amount, -1);
+  earn bigint := 0; bal bigint;
+  label text := '이룸반 미니장터';
+begin
+  if not private.kiosk_check(p_key) then return private.err('BAD_KEY'); end if;
+  if p_request_id is null or p_method not in ('bank', 'card', 'cash') then return private.err('BAD_REQUEST'); end if;
+  if amt < 0 or amt > 1000000 then return private.err('AMOUNT_INVALID'); end if;
+
+  select * into prev from public.kiosk_orders where request_id = p_request_id;
+  if found then
+    return jsonb_build_object('ok', true, 'duplicate', true, 'earned', prev.earned,
+      'balance', (select balance from public.students where id = prev.student_id));
+  end if;
+
+  select * into st from public.students where membership_no = m and not is_teacher for update;
+  if not found then return private.err('NO_MEMBER'); end if;
+  if not st.is_active then return private.err('ACCOUNT_INACTIVE'); end if;
+  if st.account_no is null then return private.err('NO_ACCOUNT_YET'); end if;
+  bal := st.balance;
+
+  if p_method = 'bank' then
+    -- 멤버십 번호만으로 결제 (비밀번호 없음)
+    select * into store from public.students where is_teacher and is_active and account_no is not null for update;
+    if not found then return private.err('NO_STORE_ACCOUNT'); end if;
+    if bal < amt then return jsonb_build_object('ok', false, 'code', 'INSUFFICIENT', 'balance', bal); end if;
+    if amt > 0 then
+      bal := bal - amt;
+      update public.students set balance = bal, updated_at = now() where id = st.id;
+      update public.students set balance = balance + amt, updated_at = now() where id = store.id;
+      insert into public.ledger (student_id, kind, counterpart, amount, balance_after, memo)
+      values (st.id, 'out', store.name, amt, bal, label),
+             (store.id, 'in', st.name, amt, store.balance + amt, label || ' 결제');
+      insert into public.student_notifications (student_id, kind, message, amount) values
+        (st.id, 'out', '[이룸은행 출금 알림] ' || label || '에서 ' || private.won(amt) || '원을 결제했습니다.', amt);
+      insert into public.teacher_notifications (kind, message, from_name, to_name, amount)
+      values ('in', '[이룸은행 입금 알림] ' || private.nim(st.name) || '이 ' || label || '에서 ' || private.won(amt) || '원을 결제했습니다.',
+              st.name, store.name, amt);
+    end if;
+  end if;
+
+  -- 5% 적립금은 학생 통장으로
+  earn := floor(amt * 0.05);
+  if earn > 0 then
+    bal := bal + earn;
+    update public.students set balance = bal, updated_at = now() where id = st.id;
+    insert into public.ledger (student_id, kind, counterpart, amount, balance_after, memo)
+    values (st.id, 'in', label, earn, bal, label || ' 적립');
+    insert into public.student_notifications (student_id, kind, message, amount) values
+      (st.id, 'in', '[이룸은행 입금 알림] ' || label || ' 적립금 ' || private.won(earn) || '원이 입금되었습니다.', earn);
+  end if;
+
+  insert into public.kiosk_orders (request_id, student_id, method, amount, earned, items)
+  values (p_request_id, st.id, p_method, amt, earn, left(p_items, 500));
+  return jsonb_build_object('ok', true, 'name', st.name, 'paid', case when p_method = 'bank' then amt else 0 end,
+    'earned', earn, 'balance', bal);
+exception
+  when unique_violation then
+    select * into prev from public.kiosk_orders where request_id = p_request_id;
+    if found then
+      return jsonb_build_object('ok', true, 'duplicate', true, 'earned', prev.earned,
+        'balance', (select balance from public.students where id = prev.student_id));
+    end if;
+    return private.err('RETRY');
+end $$;
+
+-- ---------------------------------------------------------------------
 -- 함수 실행 권한
 -- ---------------------------------------------------------------------
 do $$
@@ -1431,7 +1593,7 @@ begin
      where n.nspname in ('public', 'private')
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
-    if f.proname like 'student\_%' then
+    if f.proname like 'student\_%' or f.proname in ('kiosk_member', 'kiosk_checkout') then
       execute format('grant execute on function %s to anon, authenticated', f.sig);
     elsif f.proname like 'admin\_%' or f.proname = 'is_admin' then
       execute format('grant execute on function %s to authenticated', f.sig);

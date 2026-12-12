@@ -220,6 +220,7 @@ const KIND = { in: '입금', out: '출금', adjust: '조정', open: '개설' };
 const ERR = {
   NAME_REQUIRED: '이름을 입력해 주세요.', ACCOUNT_FORMAT: '계좌번호는 숫자 4~14자리로 입력해 주세요.',
   BALANCE_INVALID: '금액은 0원 이상 1억 원 이하로 입력해 주세요.', LEVEL_INVALID: '레벨을 선택해 주세요.',
+  MEMBERSHIP_INVALID: '멤버십 번호는 숫자 4~10자리예요.', MEMBERSHIP_TAKEN: '다른 학생이 이미 쓰는 멤버십 번호예요.',
   PIN_FORMAT: 'PIN은 숫자 4자리로 입력해 주세요.', PIN_REQUIRED: '새 학생은 PIN을 꼭 정해 주세요.',
   PIN_DUPLICATE: '다른 활성 계좌가 이미 쓰고 있는 PIN이에요. 다른 숫자를 정해 주세요.',
   ACCOUNT_DUPLICATE: '이미 있는 계좌번호예요.', DUPLICATE: '계좌번호나 PIN이 겹쳐요.', NOT_FOUND: '학생을 찾을 수 없어요.',
@@ -545,6 +546,7 @@ async function vStudents() {
       <button class="btn sec" id="pin-all">${pins ? '비밀번호 가리기' : '비밀번호 보기'}</button><div class="sp"></div>
       <button class="btn sec sm" id="all1">전체 레벨 1</button><button class="btn sec sm" id="all2">전체 레벨 2</button></div>
     <div class="sigbar" id="tacc"></div>
+    <div class="sigbar" id="kiosk"></div>
     <div class="box scroll"><table class="stack" id="st-table"></table></div>`;
   $('#sig-sw').onclick = async () => { await rpc('admin_set_signup', { p_open: !open }); vStudents(); };
   $('#sch-btn').onclick = schoolManager;
@@ -552,7 +554,16 @@ async function vStudents() {
   $('#bulk').onclick = bulkForm;
   $('#pin-all').onclick = togglePins;
   $('#all1').onclick = () => setAll(1); $('#all2').onclick = () => setAll(2);
-  await Promise.all([drawStudents(), drawTeacherAcc()]);
+  await Promise.all([drawStudents(), drawTeacherAcc(), drawKiosk()]);
+}
+async function drawKiosk(newKey) {
+  const el = $('#kiosk'); if (!el) return;
+  const r = await rpc('admin_kiosk_key', { p_new: !!newKey });
+  if (isErr(r)) { el.innerHTML = `<b>🛒 바코드 키오스크 연결</b><span>${esc(emsg(r && r.code))}</span>`; return; }
+  el.innerHTML = `<b>🛒 바코드 키오스크 연결 코드</b><span><b class="pinc" style="font-size:20px;letter-spacing:2px">${esc(r.key)}</b> · 키오스크 <b>직원 설정 → ⑦ 이룸은행 연결</b>에 이 코드를 넣어 주세요. 학생마다 <b>멤버십 번호</b>를 넣어 두면 키오스크에서 통장 잔액 보기·이룸은행 결제·적립금 입금이 돼요.${r.store ? '' : '<br><span style="color:var(--warn)">이룸은행 결제를 받으려면 먼저 위의 <b>선생님 계좌</b>를 만들어 주세요. 결제한 돈이 이 계좌로 들어와요.</span>'}</span><button class="btn sm sec" id="kiosk-new">새 코드 만들기</button>`;
+  $('#kiosk-new').onclick = async () => {
+    if (await confirmBox({ title: '연결 코드를 새로 만들까요?', text: '지금 연결된 키오스크는 새 코드를 넣기 전까지 이룸은행을 쓸 수 없어요.', ok: '새로 만들기' })) drawKiosk(true);
+  };
 }
 async function drawTeacherAcc() {
   const t = await rpc('admin_get_teacher_account');
@@ -649,7 +660,7 @@ async function drawStudents() {
   await loadStudents();
   const t = $('#st-table'); if (!t) return;
   if (!students.length) { t.innerHTML = '<tbody><tr><td class="empty">아직 등록된 학생이 없어요. "학생 추가"나 "명단 한 번에 추가"로 이름을 넣어 주세요.</td></tr></tbody>'; return; }
-  t.innerHTML = `<thead><tr><th>이름</th><th>학교</th><th>회원가입</th><th>비밀번호</th><th>계좌번호</th><th>레벨</th><th class="num">초기 잔액</th><th class="num">현재 잔액</th><th>계좌</th><th>접속</th><th>관리</th></tr></thead><tbody>` +
+  t.innerHTML = `<thead><tr><th>이름</th><th>학교</th><th>회원가입</th><th>비밀번호</th><th>계좌번호</th><th>멤버십</th><th>레벨</th><th class="num">초기 잔액</th><th class="num">현재 잔액</th><th>계좌</th><th>접속</th><th>관리</th></tr></thead><tbody>` +
     students.map(s => {
       const pin = !s.signed_up ? '<span style="color:var(--muted)">-</span>' : pins ? `<span class="pinc">${esc(pins[s.id] || '')}</span>` : '<span class="pinc">●●●●</span>';
       return `<tr data-id="${esc(s.id)}">
@@ -657,6 +668,7 @@ async function drawStudents() {
       <td data-l="회원가입">${s.signed_up ? '<span class="st-ok">✓ 가입 완료</span>' : '<span class="st-wait">가입 전</span>'}</td>
       <td data-l="비밀번호">${pin}</td>
       <td data-l="계좌번호">${s.account_no ? esc(fmtAcc(s.account_no)) : `<button class="btn sm pri" data-a="open" ${s.signed_up ? '' : 'title="회원가입 전에도 만들 수 있어요"'}>계좌 만들기</button>`}</td>
+      <td data-l="멤버십">${s.membership_no ? esc(s.membership_no) : '<span style="color:var(--muted)">-</span>'}</td>
       <td data-l="레벨"><span class="seg"><button class="${s.level == 1 ? 'on l1' : ''}" data-a="l1">1</button><button class="${s.level == 2 ? 'on' : ''}" data-a="l2">2</button></span></td>
       <td class="num" data-l="초기 잔액">${s.account_no ? won(s.initial_balance) + '원' : '-'}</td><td class="num" data-l="현재 잔액"><b>${s.account_no ? won(s.balance) + '원' : '-'}</b></td>
       <td data-l="계좌"><button class="sw ${s.is_active ? 'on' : ''}" data-a="act" aria-label="활성화"></button></td>
@@ -706,11 +718,17 @@ function openForm(s) {
 }
 function parseRows(text, defLevel) {
   return text.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
-    const f = l.split(/\t|,|\s{2,}|\s(?=\d)/).map(x => x.trim()).filter(x => x !== '');
+    // 쉼표·탭으로 나눴으면 칸 순서대로: 이름, 계좌번호, 단계, 멤버십 번호
+    if (/[\t,]/.test(l)) {
+      const c = l.split(/\t|,/).map(x => x.trim());
+      const lv = /^[12]$/.test(c[2] || '') ? c[2] : String(defLevel);
+      return { name: c[0] || '', account: (c[1] || '').replace(/[^0-9]/g, ''), level: lv, membership: (c[3] || '').replace(/[^0-9]/g, '') };
+    }
+    const f = l.split(/\s{2,}|\s(?=\d)/).map(x => x.trim()).filter(x => x !== '');
     const name = f[0] || '';
-    let account = '', level = String(defLevel);
-    f.slice(1).forEach(x => { if (/^[12]$/.test(x)) level = x; else if (/^[0-9-]+$/.test(x)) account = x.replace(/-/g, ''); });
-    return { name, account, level };
+    let account = '', level = String(defLevel), membership = '';
+    f.slice(1).forEach(x => { if (/^[12]$/.test(x)) level = x; else if (/^[0-9-]+$/.test(x)) { if (!account) account = x.replace(/-/g, ''); else membership = x.replace(/-/g, ''); } });
+    return { name, account, level, membership };
   });
 }
 function bulkForm() {
@@ -720,13 +738,13 @@ function bulkForm() {
       <label>학교<select id="b-sc">${schoolOptions(lastSchool)}</select></label>
       <label>처음 넣어 줄 돈 (모든 학생, 원)<input id="b-init" inputmode="numeric" value="10000"></label>
     </div>
-    <label>명단 (한 줄에 한 명: 이름, 계좌번호, 단계)
-      <textarea id="b-names" rows="9" style="border:1.5px solid var(--line);border-radius:12px;padding:10px;font:inherit;width:100%" placeholder="김민수, 100101, 1&#10;이서연, 100102, 2&#10;박지호, 100103, 1"></textarea></label>
-    <p style="margin:0;color:var(--sub);font-size:14px">· 단계는 <b>1</b>(단계별 안내) 또는 <b>2</b>(혼자 하기)예요. 비우면 1이에요.<br>· 계좌번호를 비우면 학생이 회원가입 때 입력한 번호로 계좌가 만들어져요.<br>· 엑셀에서 이름·계좌번호·단계 세 칸을 복사해 붙여 넣어도 돼요.</p>
+    <label>명단 (한 줄에 한 명: 이름, 계좌번호, 단계, 멤버십 번호)
+      <textarea id="b-names" rows="9" style="border:1.5px solid var(--line);border-radius:12px;padding:10px;font:inherit;width:100%" placeholder="김민수, 100101, 1, 040210&#10;이서연, 100102, 2, 040211&#10;박지호, 100103, 1"></textarea></label>
+    <p style="margin:0;color:var(--sub);font-size:14px">· 단계는 <b>1</b>(단계별 안내) 또는 <b>2</b>(혼자 하기)예요. 비우면 1이에요.<br>· 계좌번호를 비우면 학생이 회원가입 때 입력한 번호로 계좌가 만들어져요.<br>· 멤버십 번호는 바코드 키오스크(미니장터)에서 쓰는 번호예요. 없으면 비워 두세요.<br>· 엑셀에서 이름·계좌번호·단계·멤버십 네 칸을 복사해 붙여 넣어도 돼요.</p>
     <div id="b-prev" style="font-size:14px;color:var(--t2);font-weight:700"></div>
     <div class="merr" id="b-err"></div>
     <div class="ft"><button class="btn sec" id="b-x">취소</button><button class="btn pri" id="b-ok">등록하기</button></div>`, (m, close) => {
-    const prev = () => { const rows = parseRows(m.querySelector('#b-names').value, 1); m.querySelector('#b-prev').textContent = rows.length ? `${rows.length}명 · ` + rows.slice(0, 4).map(r => `${r.name}(${r.account || '계좌 나중에'}, ${r.level}단계)`).join(', ') + (rows.length > 4 ? ' …' : '') : ''; };
+    const prev = () => { const rows = parseRows(m.querySelector('#b-names').value, 1); m.querySelector('#b-prev').textContent = rows.length ? `${rows.length}명 · ` + rows.slice(0, 4).map(r => `${r.name}(${r.account || '계좌 나중에'}, ${r.level}단계${r.membership ? ', 멤버십 ' + r.membership : ''})`).join(', ') + (rows.length > 4 ? ' …' : '') : ''; };
     m.querySelector('#b-names').oninput = prev;
     m.querySelector('#b-x').onclick = close;
     m.querySelector('#b-ok').onclick = async () => {
@@ -751,6 +769,7 @@ function studentForm(s) {
       <label>계좌번호 (선택 · 숫자 4~14자리)<input id="f-acc" inputmode="numeric" maxlength="17" value="${esc(s && s.account_no ? fmtAcc(s.account_no) : '')}" placeholder="비워 두면 나중에 만들어요" ${s && s.account_no ? '' : ''}></label>
       <label>비밀번호 PIN (선택 · 숫자 4자리)<input id="f-pin" inputmode="numeric" maxlength="4" placeholder="${s && s.signed_up ? '바꿀 때만 입력' : '비워 두면 학생이 회원가입 때 정해요'}"></label>
       <label>초기 잔액 (원)<input id="f-init" inputmode="numeric" value="${s ? s.initial_balance : 10000}"></label>
+      <label>멤버십 번호 (선택 · 바코드 키오스크용)<input id="f-mem" inputmode="numeric" maxlength="10" value="${esc(s && s.membership_no ? s.membership_no : '')}" placeholder="예: 040210 (4학년 2반 10번)"></label>
       <label>학습 레벨<select id="f-lv"><option value="1">레벨 1 · 단계별 안내</option><option value="2">레벨 2 · 혼자 하기</option></select></label>
       <label class="chk full"><input type="checkbox" id="f-act" ${!s || s.is_active ? 'checked' : ''}> 계좌 활성화 (끄면 로그인·입금이 막혀요)</label>
     </div>
@@ -770,6 +789,11 @@ function studentForm(s) {
           p_pin: pin || null, p_initial_balance: init, p_level: Number(m.querySelector('#f-lv').value), p_is_active: m.querySelector('#f-act').checked
         });
         if (isErr(r)) { m.querySelector('#f-err').textContent = emsg(r && r.code); return; }
+        const mem = m.querySelector('#f-mem').value.replace(/[^0-9]/g, '');
+        if (mem !== ((s && s.membership_no) || '')) {
+          const r2 = await rpc('admin_set_membership', { p_id: r.id || s.id, p_membership: mem || null });
+          if (isErr(r2)) { s = Object.assign({}, s || {}, { id: r.id || s.id }); m.querySelector('#f-err').textContent = emsg(r2 && r2.code) + ' (다른 정보는 저장했어요)'; drawStudents(); return; }
+        }
         if (sc) rememberSchool(sc);
         close(); drawStudents();
       };

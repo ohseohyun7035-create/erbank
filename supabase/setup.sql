@@ -1,0 +1,942 @@
+-- =====================================================================
+--  이룸은행(ER BANK) 금융생활교육 모의 은행 - Supabase 설치 SQL
+--  사용법: Supabase 대시보드 → SQL Editor → 이 파일 전체를 붙여넣고 Run
+--  (여러 번 실행해도 기존 데이터는 지워지지 않습니다)
+--
+--  보안 구조
+--   · 모든 테이블은 RLS가 켜져 있고, 학생(anon)은 테이블을 직접 읽거나 쓸 수 없습니다.
+--   · 학생은 student_* 함수만 호출할 수 있고, 함수 안에서 세션 토큰을 검증합니다.
+--   · 교사는 Supabase Auth(이메일/비밀번호)로 로그인하고, admins 테이블에 있어야
+--     admin_* 함수를 쓸 수 있습니다.
+--   · 학생 PIN은 평문으로 저장하지 않습니다.
+--       pin_lookup : 서버 비밀키로 만든 HMAC (로그인 검색·중복 확인용)
+--       pin_enc    : 서버 비밀키로 암호화한 값 (교사가 관리자 인증 후 확인할 때만 복호화)
+--     비밀키는 API로 노출되지 않는 private 스키마에 있습니다.
+--   · 송금은 student_transfer 함수 하나에서 원자적으로 처리됩니다.
+-- =====================================================================
+
+create extension if not exists pgcrypto with schema extensions;
+
+create schema if not exists private;
+revoke all on schema private from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on schema private from anon, authenticated';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 비밀키 (설치 시 1회 자동 생성)
+-- ---------------------------------------------------------------------
+create table if not exists private.app_secret (
+  id int primary key default 1 check (id = 1),
+  secret text not null default encode(extensions.gen_random_bytes(32), 'hex')
+);
+insert into private.app_secret (id) values (1) on conflict do nothing;
+
+create table if not exists private.login_attempts (
+  id bigserial primary key,
+  ip text,
+  ok boolean not null,
+  at timestamptz not null default now()
+);
+create index if not exists login_attempts_ip_at on private.login_attempts (ip, at);
+
+-- ---------------------------------------------------------------------
+-- 테이블
+-- ---------------------------------------------------------------------
+create table if not exists public.admins (
+  user_id uuid primary key,
+  email text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.students (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(name) between 1 and 30),
+  account_no text not null unique check (account_no ~ '^[0-9]{4,14}$'),
+  pin_lookup text not null,
+  pin_enc bytea not null,
+  initial_balance bigint not null default 0 check (initial_balance >= 0),
+  balance bigint not null default 0 check (balance >= 0),
+  level smallint not null default 1 check (level in (1, 2)),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+-- 활성 계좌끼리 같은 PIN 금지
+create unique index if not exists students_active_pin_unique
+  on public.students (pin_lookup) where is_active;
+
+create table if not exists public.student_sessions (
+  id bigserial primary key,
+  token_hash text not null unique,
+  student_id uuid not null references public.students(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  last_seen timestamptz not null default now(),
+  expires_at timestamptz not null
+);
+
+create table if not exists public.transfers (
+  id uuid primary key default gen_random_uuid(),
+  request_id uuid not null unique,              -- 중복 송금 방지용 거래 고유 ID
+  from_student uuid references public.students(id) on delete set null,
+  to_student uuid references public.students(id) on delete set null,
+  from_name text not null,
+  to_name text not null,
+  from_account text not null,
+  to_account text not null,
+  amount bigint not null check (amount > 0),
+  from_balance_after bigint not null,
+  to_balance_after bigint not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists transfers_created on public.transfers (created_at desc);
+
+-- 계좌별 거래내역(통장 내역)
+create table if not exists public.ledger (
+  id bigserial primary key,
+  student_id uuid not null references public.students(id) on delete cascade,
+  transfer_id uuid references public.transfers(id) on delete cascade,
+  kind text not null check (kind in ('in', 'out', 'adjust', 'open')),
+  counterpart text,
+  amount bigint not null,           -- 입금·출금은 양수, 조정은 증감(+/-)
+  balance_after bigint not null,
+  memo text,
+  created_at timestamptz not null default now()
+);
+create index if not exists ledger_student on public.ledger (student_id, id desc);
+create index if not exists ledger_created on public.ledger (created_at desc);
+
+-- 최초 송금 경고 이력 (보내는 학생 + 받는 계좌 조합)
+create table if not exists public.transfer_pairs (
+  from_student uuid not null references public.students(id) on delete cascade,
+  to_student uuid not null references public.students(id) on delete cascade,
+  first_at timestamptz not null default now(),
+  primary key (from_student, to_student)
+);
+
+create table if not exists public.student_notifications (
+  id bigserial primary key,
+  student_id uuid not null references public.students(id) on delete cascade,
+  kind text not null check (kind in ('in', 'out', 'info')),
+  message text not null,
+  amount bigint,
+  transfer_id uuid references public.transfers(id) on delete set null,
+  is_read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists student_notifications_s on public.student_notifications (student_id, id desc);
+
+create table if not exists public.teacher_notifications (
+  id bigserial primary key,
+  kind text not null default 'in',
+  message text not null,
+  from_name text,
+  to_name text,
+  amount bigint,
+  transfer_id uuid references public.transfers(id) on delete set null,
+  is_read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.class_sessions (
+  id bigserial primary key,
+  title text not null,
+  started_at timestamptz not null default now(),
+  ended_at timestamptz,
+  note text
+);
+
+create table if not exists public.app_settings (
+  id int primary key default 1 check (id = 1),
+  class_active boolean not null default false,
+  current_class_id bigint,
+  login_when_closed boolean not null default true,
+  transfer_when_closed boolean not null default true,
+  idle_minutes int not null default 5 check (idle_minutes between 1 and 60),
+  updated_at timestamptz not null default now()
+);
+insert into public.app_settings (id) values (1) on conflict do nothing;
+
+-- ---------------------------------------------------------------------
+-- RLS: 모두 켜고, 교사 실시간 알림용 읽기 정책만 추가
+-- ---------------------------------------------------------------------
+alter table public.admins enable row level security;
+alter table public.students enable row level security;
+alter table public.student_sessions enable row level security;
+alter table public.transfers enable row level security;
+alter table public.ledger enable row level security;
+alter table public.transfer_pairs enable row level security;
+alter table public.student_notifications enable row level security;
+alter table public.teacher_notifications enable row level security;
+alter table public.class_sessions enable row level security;
+alter table public.app_settings enable row level security;
+
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on all tables in schema public from anon, authenticated';
+    execute 'revoke all on all sequences in schema public from anon, authenticated';
+    execute 'grant select on public.teacher_notifications to authenticated';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 내부 도우미 함수 (private 스키마: API로 호출 불가)
+-- ---------------------------------------------------------------------
+create or replace function private.secret() returns text
+language sql stable security definer set search_path = '' as
+$$ select secret from private.app_secret where id = 1 $$;
+
+create or replace function private.pin_lookup(p_pin text) returns text
+language sql stable security definer set search_path = '' as
+$$ select encode(extensions.hmac(p_pin, private.secret(), 'sha256'), 'hex') $$;
+
+create or replace function private.pin_encrypt(p_pin text) returns bytea
+language sql volatile security definer set search_path = '' as
+$$ select extensions.pgp_sym_encrypt(p_pin, private.secret()) $$;
+
+create or replace function private.pin_decrypt(p_enc bytea) returns text
+language sql stable security definer set search_path = '' as
+$$ select extensions.pgp_sym_decrypt(p_enc, private.secret()) $$;
+
+create or replace function private.client_ip() returns text
+language plpgsql stable set search_path = '' as $$
+declare h text;
+begin
+  h := current_setting('request.headers', true);
+  if h is null or h = '' then return 'local'; end if;
+  return coalesce(split_part(h::json->>'x-forwarded-for', ',', 1), 'unknown');
+exception when others then return 'unknown';
+end $$;
+
+create or replace function private.won(p bigint) returns text
+language sql immutable set search_path = '' as
+$$ select to_char(p, 'FM999,999,999,990') $$;
+
+-- 세션 토큰 → 학생 (만료·비활성·수업 제한 확인, 만료시간 연장)
+create or replace function private.session_student(p_token text)
+returns public.students
+language plpgsql security definer set search_path = '' as $$
+declare
+  s public.student_sessions;
+  st public.students;
+  cfg public.app_settings;
+begin
+  if p_token is null or length(p_token) < 20 then
+    raise exception 'SESSION_EXPIRED';
+  end if;
+  select * into s from public.student_sessions
+   where token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex');
+  if not found or s.expires_at < now() then
+    raise exception 'SESSION_EXPIRED';
+  end if;
+  select * into st from public.students where id = s.student_id;
+  if not found or not st.is_active then
+    delete from public.student_sessions where id = s.id;
+    raise exception 'ACCOUNT_INACTIVE';
+  end if;
+  select * into cfg from public.app_settings where id = 1;
+  if not cfg.class_active and not cfg.login_when_closed then
+    raise exception 'CLASS_CLOSED';
+  end if;
+  update public.student_sessions
+     set last_seen = now(), expires_at = now() + interval '60 minutes'
+   where id = s.id;
+  return st;
+end $$;
+
+-- 예외 → {ok:false, code} 로 바꿔 주는 래퍼용
+create or replace function private.err(p_code text) returns jsonb
+language sql immutable set search_path = '' as
+$$ select jsonb_build_object('ok', false, 'code', p_code) $$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = '' as
+$$ select exists (select 1 from public.admins where user_id = auth.uid()) $$;
+
+create or replace function private.require_admin() returns void
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or not exists (select 1 from public.admins where user_id = auth.uid()) then
+    raise exception 'NOT_ADMIN' using errcode = '42501';
+  end if;
+end $$;
+
+-- 교사 실시간 알림: 관리자만 읽기 가능
+drop policy if exists teacher_notifications_admin_read on public.teacher_notifications;
+create policy teacher_notifications_admin_read on public.teacher_notifications
+  for select to authenticated using (public.is_admin());
+
+-- =====================================================================
+--  학생용 함수 (anon 호출 가능, 모두 토큰으로 본인 확인)
+-- =====================================================================
+
+-- 로그인: 4자리 PIN만으로
+create or replace function public.student_login(p_pin text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_ip text := private.client_ip();
+  fails int;
+  st public.students;
+  cfg public.app_settings;
+  tok text;
+  lk text;
+begin
+  if p_pin is null or p_pin !~ '^[0-9]{4}$' then
+    return private.err('PIN_FORMAT');
+  end if;
+  select count(*) into fails from private.login_attempts a
+   where a.ip = v_ip and not a.ok and at > now() - interval '1 minute';
+  if fails >= 30 then   -- 한 교실의 태블릿은 같은 IP를 쓰므로 넉넉하게
+    return private.err('TOO_MANY');
+  end if;
+
+  lk := private.pin_lookup(p_pin);
+  select * into st from public.students where pin_lookup = lk and is_active;
+  if not found then
+    insert into private.login_attempts (ip, ok) values (v_ip, false);
+    if exists (select 1 from public.students where pin_lookup = lk and not is_active) then
+      return private.err('ACCOUNT_INACTIVE');
+    end if;
+    return private.err('WRONG_PIN');
+  end if;
+
+  select * into cfg from public.app_settings where id = 1;
+  if not cfg.class_active and not cfg.login_when_closed then
+    return private.err('CLASS_CLOSED');
+  end if;
+
+  insert into private.login_attempts (ip, ok) values (v_ip, true);
+  delete from private.login_attempts where at < now() - interval '1 day';
+  delete from public.student_sessions where expires_at < now();
+
+  tok := encode(extensions.gen_random_bytes(32), 'hex');
+  insert into public.student_sessions (token_hash, student_id, expires_at)
+  values (encode(extensions.digest(tok, 'sha256'), 'hex'), st.id, now() + interval '60 minutes');
+
+  return jsonb_build_object('ok', true, 'token', tok, 'name', st.name);
+end $$;
+
+create or replace function public.student_logout(p_token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.student_sessions
+   where token_hash = encode(extensions.digest(coalesce(p_token, ''), 'sha256'), 'hex');
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 내 계좌 상태 (메인 화면·주기적 갱신)
+create or replace function public.student_state(p_token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  st public.students;
+  cfg public.app_settings;
+  unread int;
+  last_id bigint;
+begin
+  begin
+    st := private.session_student(p_token);
+  exception when others then
+    return private.err(sqlerrm);
+  end;
+  select * into cfg from public.app_settings where id = 1;
+  select count(*) filter (where not is_read), coalesce(max(id), 0)
+    into unread, last_id
+    from public.student_notifications where student_id = st.id;
+  return jsonb_build_object(
+    'ok', true,
+    'name', st.name,
+    'account_no', st.account_no,
+    'balance', st.balance,
+    'level', st.level,
+    'unread', unread,
+    'last_notification_id', last_id,
+    'class_active', cfg.class_active,
+    'can_transfer', (cfg.class_active or cfg.transfer_when_closed),
+    'idle_minutes', cfg.idle_minutes
+  );
+end $$;
+
+create or replace function public.student_history(p_token text, p_limit int default 100)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare st public.students;
+begin
+  begin
+    st := private.session_student(p_token);
+  exception when others then
+    return private.err(sqlerrm);
+  end;
+  return jsonb_build_object('ok', true, 'items', coalesce((
+    select jsonb_agg(x order by x.id desc) from (
+      select id, kind, counterpart, amount, balance_after, memo, created_at
+        from public.ledger where student_id = st.id
+       order by id desc limit least(greatest(p_limit, 1), 300)
+    ) x), '[]'::jsonb));
+end $$;
+
+create or replace function public.student_notifications(p_token text, p_after_id bigint default 0)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare st public.students;
+begin
+  begin
+    st := private.session_student(p_token);
+  exception when others then
+    return private.err(sqlerrm);
+  end;
+  return jsonb_build_object('ok', true, 'items', coalesce((
+    select jsonb_agg(x order by x.id desc) from (
+      select n.id, n.kind, n.message, n.amount, n.is_read, n.created_at,
+             t.from_name, t.to_name, t.to_account,
+             case when n.kind = 'out' then t.from_balance_after
+                  when n.kind = 'in' then t.to_balance_after end as balance_after
+        from public.student_notifications n
+        left join public.transfers t on t.id = n.transfer_id
+       where n.student_id = st.id and n.id > coalesce(p_after_id, 0)
+       order by n.id desc limit 50
+    ) x), '[]'::jsonb));
+end $$;
+
+create or replace function public.student_mark_read(p_token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare st public.students;
+begin
+  begin
+    st := private.session_student(p_token);
+  exception when others then
+    return private.err(sqlerrm);
+  end;
+  update public.student_notifications set is_read = true
+   where student_id = st.id and not is_read;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 계좌번호 → 예금주 확인 (이름만 공개, PIN·잔액 등은 공개하지 않음)
+create or replace function public.student_lookup_account(p_token text, p_account_no text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  me public.students;
+  target public.students;
+begin
+  begin
+    me := private.session_student(p_token);
+  exception when others then
+    return private.err(sqlerrm);
+  end;
+  if p_account_no is null or p_account_no !~ '^[0-9]{1,14}$' then
+    return private.err('NOT_FOUND');
+  end if;
+  select * into target from public.students where account_no = p_account_no;
+  if not found then return private.err('NOT_FOUND'); end if;
+  if target.id = me.id then return private.err('SELF'); end if;
+  if not target.is_active then return private.err('TARGET_INACTIVE'); end if;
+  return jsonb_build_object(
+    'ok', true,
+    'name', target.name,
+    'account_no', target.account_no,
+    'first_time', not exists (
+      select 1 from public.transfer_pairs
+       where from_student = me.id and to_student = target.id)
+  );
+end $$;
+
+-- 송금 (하나의 트랜잭션: 실패하면 아무것도 바뀌지 않음)
+create or replace function public.student_transfer(
+  p_token text, p_request_id uuid, p_to_account text, p_amount bigint, p_pin text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  me public.students;
+  target public.students;
+  cfg public.app_settings;
+  prev public.transfers;
+  t_id uuid;
+  a_id uuid; b_id uuid;
+  new_from bigint; new_to bigint;
+begin
+  begin
+    me := private.session_student(p_token);
+  exception when others then
+    return private.err(sqlerrm);
+  end;
+
+  if p_request_id is null then return private.err('BAD_REQUEST'); end if;
+
+  -- 이미 처리된 요청이면 그 결과를 그대로 돌려줌 (중복 클릭·재전송 방지)
+  select * into prev from public.transfers where request_id = p_request_id;
+  if found then
+    if prev.from_student is distinct from me.id then return private.err('BAD_REQUEST'); end if;
+    return jsonb_build_object('ok', true, 'duplicate', true, 'transfer_id', prev.id,
+      'to_name', prev.to_name, 'to_account', prev.to_account,
+      'amount', prev.amount, 'balance_after', prev.from_balance_after);
+  end if;
+
+  select * into cfg from public.app_settings where id = 1;
+  if not cfg.class_active and not cfg.transfer_when_closed then
+    return private.err('TRANSFER_CLOSED');
+  end if;
+
+  -- 3. PIN 검증
+  if p_pin is null or p_pin !~ '^[0-9]{4}$' or private.pin_lookup(p_pin) <> me.pin_lookup then
+    return private.err('WRONG_PIN');
+  end if;
+
+  -- 4. 금액 검증
+  if p_amount is null or p_amount <= 0 then return private.err('AMOUNT_INVALID'); end if;
+  if p_amount > 100000000 then return private.err('AMOUNT_TOO_BIG'); end if;
+
+  -- 2. 받는 계좌 확인
+  select * into target from public.students where account_no = p_to_account;
+  if not found then return private.err('NOT_FOUND'); end if;
+  if target.id = me.id then return private.err('SELF'); end if;
+
+  -- 두 계좌를 항상 같은 순서로 잠금 (동시 송금 시 교착 방지)
+  if me.id < target.id then a_id := me.id; b_id := target.id;
+  else a_id := target.id; b_id := me.id; end if;
+  perform 1 from public.students where id = a_id for update;
+  perform 1 from public.students where id = b_id for update;
+
+  -- 잠근 뒤 최신 값으로 다시 확인
+  select * into me from public.students where id = me.id;
+  select * into target from public.students where id = target.id;
+  if not me.is_active then return private.err('ACCOUNT_INACTIVE'); end if;
+  if not target.is_active then return private.err('TARGET_INACTIVE'); end if;
+
+  select * into prev from public.transfers where request_id = p_request_id;
+  if found then
+    return jsonb_build_object('ok', true, 'duplicate', true, 'transfer_id', prev.id,
+      'to_name', prev.to_name, 'to_account', prev.to_account,
+      'amount', prev.amount, 'balance_after', prev.from_balance_after);
+  end if;
+
+  -- 1. 잔액 확인
+  if me.balance < p_amount then
+    return jsonb_build_object('ok', false, 'code', 'INSUFFICIENT', 'balance', me.balance);
+  end if;
+
+  new_from := me.balance - p_amount;
+  new_to := target.balance + p_amount;
+
+  -- 5·6. 잔액 변경
+  update public.students set balance = new_from, updated_at = now() where id = me.id;
+  update public.students set balance = new_to, updated_at = now() where id = target.id;
+
+  -- 7. 거래내역 저장
+  insert into public.transfers (request_id, from_student, to_student, from_name, to_name,
+         from_account, to_account, amount, from_balance_after, to_balance_after)
+  values (p_request_id, me.id, target.id, me.name, target.name,
+          me.account_no, target.account_no, p_amount, new_from, new_to)
+  returning id into t_id;
+
+  insert into public.ledger (student_id, transfer_id, kind, counterpart, amount, balance_after)
+  values (me.id, t_id, 'out', target.name, p_amount, new_from),
+         (target.id, t_id, 'in', me.name, p_amount, new_to);
+
+  insert into public.transfer_pairs (from_student, to_student)
+  values (me.id, target.id) on conflict do nothing;
+
+  -- 8. 알림 생성 (성공했을 때만)
+  insert into public.student_notifications (student_id, kind, message, amount, transfer_id) values
+    (me.id, 'out', '[이룸은행 출금 알림] ' || target.name || '님에게 ' || private.won(p_amount) || '원을 송금했습니다.', p_amount, t_id),
+    (target.id, 'in', '[이룸은행 입금 알림] ' || me.name || '님으로부터 ' || private.won(p_amount) || '원이 입금되었습니다.', p_amount, t_id);
+
+  insert into public.teacher_notifications (kind, message, from_name, to_name, amount, transfer_id)
+  values ('in', '[이룸은행 입금 알림] ' || me.name || '님으로부터 ' || private.won(p_amount) || '원이 입금되었습니다.',
+          me.name, target.name, p_amount, t_id);
+
+  return jsonb_build_object('ok', true, 'transfer_id', t_id,
+    'to_name', target.name, 'to_account', target.account_no,
+    'amount', p_amount, 'balance_after', new_from);
+exception
+  when unique_violation then
+    -- 같은 request_id 가 동시에 들어온 경우: 먼저 처리된 결과를 돌려줌
+    select * into prev from public.transfers where request_id = p_request_id;
+    if found then
+      return jsonb_build_object('ok', true, 'duplicate', true, 'transfer_id', prev.id,
+        'to_name', prev.to_name, 'to_account', prev.to_account,
+        'amount', prev.amount, 'balance_after', prev.from_balance_after);
+    end if;
+    return private.err('RETRY');
+end $$;
+
+-- =====================================================================
+--  교사(관리자)용 함수: 로그인한 관리자만 호출 가능
+-- =====================================================================
+
+-- 처음 로그인한 교사를 관리자로 등록 (관리자가 아무도 없을 때만)
+create or replace function public.admin_claim_first()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then return private.err('NOT_LOGGED_IN'); end if;
+  if not exists (select 1 from public.admins) then
+    insert into public.admins (user_id, email)
+    values (auth.uid(), coalesce(auth.jwt()->>'email', ''));
+  end if;
+  return jsonb_build_object('ok', true, 'is_admin', public.is_admin());
+end $$;
+
+create or replace function public.admin_list_students()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return coalesce((
+    select jsonb_agg(x order by x.created_at) from (
+      select s.id, s.name, s.account_no, s.initial_balance, s.balance, s.level, s.is_active,
+             s.created_at, s.updated_at,
+             (select count(*) from public.transfers t where t.from_student = s.id) as sent_count,
+             (select coalesce(sum(amount), 0) from public.transfers t where t.from_student = s.id) as sent_total,
+             (select count(*) from public.transfers t where t.to_student = s.id) as recv_count,
+             (select coalesce(sum(amount), 0) from public.transfers t where t.to_student = s.id) as recv_total,
+             (select max(created_at) from public.transfers t where t.from_student = s.id or t.to_student = s.id) as last_tx_at,
+             exists (select 1 from public.student_sessions ss where ss.student_id = s.id and ss.expires_at > now()
+                       and ss.last_seen > now() - interval '2 minutes') as online
+        from public.students s
+    ) x), '[]'::jsonb);
+end $$;
+
+-- 학생 추가/수정 (p_id 가 null 이면 추가)
+create or replace function public.admin_save_student(
+  p_id uuid, p_name text, p_account_no text, p_pin text,
+  p_initial_balance bigint, p_level int, p_is_active boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  st public.students;
+  lk text;
+  new_id uuid;
+begin
+  perform private.require_admin();
+  p_name := btrim(coalesce(p_name, ''));
+  p_account_no := regexp_replace(coalesce(p_account_no, ''), '[^0-9]', '', 'g');
+  if p_name = '' then return private.err('NAME_REQUIRED'); end if;
+  if p_account_no !~ '^[0-9]{4,14}$' then return private.err('ACCOUNT_FORMAT'); end if;
+  if p_initial_balance is null or p_initial_balance < 0 or p_initial_balance > 100000000 then
+    return private.err('BALANCE_INVALID');
+  end if;
+  if p_level not in (1, 2) then return private.err('LEVEL_INVALID'); end if;
+  if p_pin is not null and p_pin <> '' and p_pin !~ '^[0-9]{4}$' then
+    return private.err('PIN_FORMAT');
+  end if;
+  if exists (select 1 from public.students where account_no = p_account_no
+              and id is distinct from p_id) then
+    return private.err('ACCOUNT_DUPLICATE');
+  end if;
+
+  if p_id is null then
+    if p_pin is null or p_pin = '' then return private.err('PIN_REQUIRED'); end if;
+    lk := private.pin_lookup(p_pin);
+    if coalesce(p_is_active, true) and exists (
+        select 1 from public.students where pin_lookup = lk and is_active) then
+      return private.err('PIN_DUPLICATE');
+    end if;
+    insert into public.students (name, account_no, pin_lookup, pin_enc,
+                                 initial_balance, balance, level, is_active)
+    values (p_name, p_account_no, lk, private.pin_encrypt(p_pin),
+            p_initial_balance, p_initial_balance, p_level, coalesce(p_is_active, true))
+    returning id into new_id;
+    insert into public.ledger (student_id, kind, counterpart, amount, balance_after, memo)
+    values (new_id, 'open', '이룸은행', p_initial_balance, p_initial_balance, '계좌 만들기');
+    return jsonb_build_object('ok', true, 'id', new_id);
+  end if;
+
+  select * into st from public.students where id = p_id for update;
+  if not found then return private.err('NOT_FOUND'); end if;
+  lk := case when p_pin is not null and p_pin <> '' then private.pin_lookup(p_pin) else st.pin_lookup end;
+  if coalesce(p_is_active, st.is_active) and exists (
+      select 1 from public.students where pin_lookup = lk and is_active and id <> p_id) then
+    return private.err('PIN_DUPLICATE');
+  end if;
+  update public.students set
+    name = p_name,
+    account_no = p_account_no,
+    pin_lookup = lk,
+    pin_enc = case when p_pin is not null and p_pin <> '' then private.pin_encrypt(p_pin) else st.pin_enc end,
+    initial_balance = p_initial_balance,
+    level = p_level,
+    is_active = coalesce(p_is_active, st.is_active),
+    updated_at = now()
+  where id = p_id;
+  -- PIN을 바꾸거나 비활성화하면 그 학생의 기존 로그인은 끊음
+  if (p_pin is not null and p_pin <> '') or not coalesce(p_is_active, st.is_active) then
+    delete from public.student_sessions where student_id = p_id;
+  end if;
+  return jsonb_build_object('ok', true, 'id', p_id);
+exception when unique_violation then
+  return private.err('DUPLICATE');
+end $$;
+
+create or replace function public.admin_reveal_pin(p_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare e bytea;
+begin
+  perform private.require_admin();
+  select pin_enc into e from public.students where id = p_id;
+  if not found then return private.err('NOT_FOUND'); end if;
+  return jsonb_build_object('ok', true, 'pin', private.pin_decrypt(e));
+end $$;
+
+create or replace function public.admin_set_level(p_id uuid, p_level int)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  if p_level not in (1, 2) then return private.err('LEVEL_INVALID'); end if;
+  update public.students set level = p_level, updated_at = now() where id = p_id;
+  return jsonb_build_object('ok', found);
+end $$;
+
+create or replace function public.admin_set_level_all(p_level int)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  if p_level not in (1, 2) then return private.err('LEVEL_INVALID'); end if;
+  update public.students set level = p_level, updated_at = now() where level <> p_level;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_set_active(p_id uuid, p_active boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare st public.students;
+begin
+  perform private.require_admin();
+  select * into st from public.students where id = p_id for update;
+  if not found then return private.err('NOT_FOUND'); end if;
+  if p_active and exists (select 1 from public.students
+       where pin_lookup = st.pin_lookup and is_active and id <> p_id) then
+    return private.err('PIN_DUPLICATE');
+  end if;
+  update public.students set is_active = p_active, updated_at = now() where id = p_id;
+  if not p_active then delete from public.student_sessions where student_id = p_id; end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 현재 잔액 조정 (거래내역에 '선생님 조정'으로 남김)
+create or replace function public.admin_adjust_balance(p_id uuid, p_new_balance bigint, p_memo text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare st public.students;
+begin
+  perform private.require_admin();
+  if p_new_balance is null or p_new_balance < 0 or p_new_balance > 100000000 then
+    return private.err('BALANCE_INVALID');
+  end if;
+  select * into st from public.students where id = p_id for update;
+  if not found then return private.err('NOT_FOUND'); end if;
+  if st.balance = p_new_balance then return jsonb_build_object('ok', true); end if;
+  update public.students set balance = p_new_balance, updated_at = now() where id = p_id;
+  insert into public.ledger (student_id, kind, counterpart, amount, balance_after, memo)
+  values (p_id, 'adjust', '선생님', p_new_balance - st.balance, p_new_balance,
+          coalesce(nullif(btrim(p_memo), ''), '잔액 조정'));
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_delete_student(p_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  delete from public.students where id = p_id;
+  return jsonb_build_object('ok', found);
+end $$;
+
+create or replace function public.admin_dashboard()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  today_start timestamptz := (date_trunc('day', now() at time zone 'Asia/Seoul')) at time zone 'Asia/Seoul';
+  cfg public.app_settings;
+begin
+  perform private.require_admin();
+  select * into cfg from public.app_settings where id = 1;
+  return jsonb_build_object(
+    'students', (select count(*) from public.students),
+    'active', (select count(*) from public.students where is_active),
+    'online', (select count(distinct student_id) from public.student_sessions
+                where expires_at > now() and last_seen > now() - interval '2 minutes'),
+    'today_count', (select count(*) from public.transfers where created_at >= today_start),
+    'today_total', (select coalesce(sum(amount), 0) from public.transfers where created_at >= today_start),
+    'unread', (select count(*) from public.teacher_notifications where not is_read),
+    'settings', to_jsonb(cfg),
+    'current_class', (select to_jsonb(c) from public.class_sessions c where c.id = cfg.current_class_id)
+  );
+end $$;
+
+-- 거래내역 검색 (학생·기간·유형·금액)
+create or replace function public.admin_ledger(
+  p_student uuid default null, p_from date default null, p_to date default null,
+  p_kind text default null, p_min bigint default null, p_max bigint default null,
+  p_limit int default 300)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return coalesce((
+    select jsonb_agg(x order by x.id desc) from (
+      select l.id, l.student_id, s.name as student_name, s.account_no, l.transfer_id,
+             l.kind, l.counterpart, l.amount, l.balance_after, l.memo, l.created_at
+        from public.ledger l join public.students s on s.id = l.student_id
+       where (p_student is null or l.student_id = p_student)
+         and (p_from is null or l.created_at >= (p_from::timestamp at time zone 'Asia/Seoul'))
+         and (p_to is null or l.created_at < ((p_to + 1)::timestamp at time zone 'Asia/Seoul'))
+         and (p_kind is null or p_kind = '' or l.kind = p_kind)
+         and (p_min is null or abs(l.amount) >= p_min)
+         and (p_max is null or abs(l.amount) <= p_max)
+       order by l.id desc
+       limit least(greatest(coalesce(p_limit, 300), 1), 1000)
+    ) x), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_recent_transfers(p_limit int default 10)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return coalesce((
+    select jsonb_agg(x order by x.created_at desc) from (
+      select * from public.transfers order by created_at desc
+       limit least(greatest(coalesce(p_limit, 10), 1), 200)
+    ) x), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_transfer_detail(p_transfer_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return (select to_jsonb(t) from public.transfers t where t.id = p_transfer_id);
+end $$;
+
+create or replace function public.admin_notifications(p_after_id bigint default 0, p_limit int default 50)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return coalesce((
+    select jsonb_agg(x order by x.id desc) from (
+      select * from public.teacher_notifications
+       where id > coalesce(p_after_id, 0)
+       order by id desc limit least(greatest(coalesce(p_limit, 50), 1), 200)
+    ) x), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_mark_notifications_read()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  update public.teacher_notifications set is_read = true where not is_read;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 수업 시작 / 종료
+create or replace function public.admin_start_class(p_title text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare cid bigint;
+begin
+  perform private.require_admin();
+  update public.class_sessions set ended_at = now() where ended_at is null;
+  insert into public.class_sessions (title)
+  values (coalesce(nullif(btrim(p_title), ''), to_char(now() at time zone 'Asia/Seoul', 'MM"월" DD"일" 금융 수업')))
+  returning id into cid;
+  update public.app_settings set class_active = true, current_class_id = cid, updated_at = now() where id = 1;
+  return jsonb_build_object('ok', true, 'id', cid);
+end $$;
+
+create or replace function public.admin_end_class(p_block_login boolean, p_block_transfer boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  update public.class_sessions set ended_at = now() where ended_at is null;
+  update public.app_settings set
+    class_active = false, current_class_id = null,
+    login_when_closed = not coalesce(p_block_login, false),
+    transfer_when_closed = not coalesce(p_block_transfer, false),
+    updated_at = now()
+  where id = 1;
+  if coalesce(p_block_login, false) then delete from public.student_sessions; end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_update_settings(
+  p_idle_minutes int, p_login_when_closed boolean, p_transfer_when_closed boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  if p_idle_minutes not between 1 and 60 then return private.err('IDLE_INVALID'); end if;
+  update public.app_settings set idle_minutes = p_idle_minutes,
+    login_when_closed = p_login_when_closed, transfer_when_closed = p_transfer_when_closed,
+    updated_at = now() where id = 1;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_class_history()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return coalesce((
+    select jsonb_agg(x order by x.started_at desc) from (
+      select c.*,
+        (select count(*) from public.transfers t
+          where t.created_at >= c.started_at and t.created_at < coalesce(c.ended_at, now())) as transfer_count,
+        (select coalesce(sum(amount), 0) from public.transfers t
+          where t.created_at >= c.started_at and t.created_at < coalesce(c.ended_at, now())) as transfer_total
+        from public.class_sessions c order by c.started_at desc limit 30
+    ) x), '[]'::jsonb);
+end $$;
+
+-- 항목별 초기화 (각각 따로 실행 가능)
+create or replace function public.admin_reset(
+  p_balances boolean, p_transactions boolean, p_first_warnings boolean, p_notifications boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare n_bal int := 0; n_tx int := 0; n_pair int := 0; n_noti int := 0;
+begin
+  perform private.require_admin();
+  if coalesce(p_balances, false) then
+    -- 잔액을 초기 잔액으로 복구 (거래내역에는 '처음 잔액으로 되돌리기'로 남김)
+    insert into public.ledger (student_id, kind, counterpart, amount, balance_after, memo)
+    select id, 'adjust', '선생님', initial_balance - balance, initial_balance, '처음 잔액으로 되돌리기'
+      from public.students where balance <> initial_balance;
+    update public.students set balance = initial_balance, updated_at = now()
+     where balance <> initial_balance;
+    get diagnostics n_bal = row_count;
+  end if;
+  if coalesce(p_transactions, false) then
+    delete from public.ledger;
+    delete from public.transfers;
+    get diagnostics n_tx = row_count;
+  end if;
+  if coalesce(p_first_warnings, false) then
+    delete from public.transfer_pairs;
+    get diagnostics n_pair = row_count;
+  end if;
+  if coalesce(p_notifications, false) then
+    delete from public.student_notifications;
+    delete from public.teacher_notifications;
+    get diagnostics n_noti = row_count;
+  end if;
+  return jsonb_build_object('ok', true, 'balances', n_bal, 'transfers', n_tx,
+                            'first_warnings', n_pair, 'teacher_notifications', n_noti);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 함수 실행 권한
+-- ---------------------------------------------------------------------
+do $$
+declare f record;
+begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then return; end if;
+  for f in
+    select p.oid::regprocedure as sig, p.proname
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname in ('public', 'private')
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated', f.sig);
+    if f.proname like 'student\_%' then
+      execute format('grant execute on function %s to anon, authenticated', f.sig);
+    elsif f.proname like 'admin\_%' or f.proname = 'is_admin' then
+      execute format('grant execute on function %s to authenticated', f.sig);
+    end if;
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 실시간: 교사 알림 테이블을 Realtime에 등록
+-- ---------------------------------------------------------------------
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables
+                      where pubname = 'supabase_realtime' and tablename = 'teacher_notifications') then
+    execute 'alter publication supabase_realtime add table public.teacher_notifications';
+  end if;
+end $$;
+
+select '이룸은행 설치 완료' as result;

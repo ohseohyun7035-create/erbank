@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이룸은행 교사용</title>
+<meta name="theme-color" content="#0b8f9c">
+<meta name="robots" content="noindex">
+<link rel="icon" href="../assets/favicon.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{--g:#10b981;--g2:#0fae8e;--t:#0b98a3;--t2:#087985;--deep:#0b5f6b;--mint:#f1f8f6;--line:#dde9e5;--ink:#17212a;--sub:#5d6c74;--muted:#8c9aa1;--in:#0c9f6c;--out:#e0561a;--adj:#4c5fd5;--warn:#d9480f;--y:#ffd43b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--mint);color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.btn{height:44px;padding:0 16px;border-radius:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.pri{background:linear-gradient(135deg,var(--g2),var(--t));color:#fff}
+.btn.sec{background:#fff;border:1.5px solid var(--line)}
+.btn.red{background:#fff0eb;color:var(--warn);border:1.5px solid #ffd0bf}
+.btn.sm{height:36px;padding:0 11px;font-size:14px;border-radius:10px}
+.btn:disabled{opacity:.5;cursor:default}
+input,select{height:44px;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;background:#fff;font-size:16px;width:100%}
+input:focus,select:focus,button:focus-visible{outline:3px solid #8ee3d2;outline-offset:1px}
+label{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:700;color:var(--sub)}
+.chk{flex-direction:row;align-items:center;gap:8px;font-size:15px;color:var(--ink);font-weight:600}
+.chk input{width:20px;height:20px}
+
+/* 헤더 */
+header{background:linear-gradient(120deg,#1fc488 0%,#0faa95 40%,#0a8796 100%);color:#fff}
+.hd{max-width:1280px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hd img{width:44px;height:44px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.hd h1{margin:0;font-size:20px;line-height:1.1}
+.hd h1 small{display:block;font-size:12px;opacity:.85;letter-spacing:.06em}
+.hd .sp{flex:1}
+.pill{height:34px;border-radius:17px;padding:0 14px;display:inline-flex;align-items:center;gap:7px;font-weight:800;font-size:14px;background:rgba(255,255,255,.2)}
+.pill i{width:10px;height:10px;border-radius:50%;background:#c9d6d3}
+.pill.on i{background:#ffe066;box-shadow:0 0 0 4px rgba(255,224,102,.35)}
+.hb{height:40px;min-width:40px;border-radius:12px;background:rgba(255,255,255,.18);color:#fff;font-weight:700;padding:0 12px;position:relative;display:inline-flex;align-items:center;gap:6px}
+.hb .bd{position:absolute;top:-6px;right:-6px;background:#ff3b30;border-radius:10px;min-width:20px;height:20px;font-size:12px;display:grid;place-items:center;padding:0 5px}
+nav{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+nav .in{max-width:1280px;margin:0 auto;padding:0 12px;display:flex;gap:4px;overflow-x:auto}
+nav button{height:52px;padding:0 16px;font-weight:800;color:var(--sub);border-bottom:3px solid transparent;white-space:nowrap}
+nav button.on{color:var(--t2);border-color:var(--t)}
+main{max-width:1280px;margin:0 auto;padding:22px 20px 60px}
+h2{font-size:24px;margin:0 0 4px}
+.lead{color:var(--sub);margin:0 0 18px}
+.box{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px}
+.box h3{margin:0 0 12px;font-size:17px;display:flex;align-items:center;gap:8px}
+.grid{display:grid;gap:16px}
+.stats{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.stat{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.stat span{color:var(--sub);font-size:14px;font-weight:700}
+.stat b{display:block;font-size:32px;line-height:1.2;margin-top:4px;color:var(--deep)}
+.stat small{color:var(--muted)}
+.two{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
+.toolbar .sp{flex:1}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin-bottom:14px}
+
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;color:var(--sub);font-size:13px;font-weight:800;padding:10px;border-bottom:1.5px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid #edf3f1;vertical-align:middle}
+tr.click{cursor:pointer}
+tr.click:hover td{background:#f6fbfa}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.tg{display:inline-block;padding:3px 10px;border-radius:8px;font-size:13px;font-weight:800;white-space:nowrap}
+.tg.in{background:#e3f8ef;color:var(--in)} .tg.out{background:#fdebe2;color:var(--out)} .tg.adjust,.tg.open{background:#edf0ff;color:var(--adj)}
+.amt.in{color:var(--in)} .amt.out{color:var(--out)} .amt.adjust,.amt.open{color:var(--adj)}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{height:34px;padding:0 12px;font-weight:800;font-size:14px;color:var(--sub)}
+.seg button.on{background:var(--t);color:#fff}
+.seg button.on.l1{background:#f2b705;color:#3b2a00}
+.sw{width:52px;height:30px;border-radius:15px;background:#cfd8d6;position:relative;transition:.2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw.on{background:var(--g)} .sw.on::after{left:25px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#cfd8d6;margin-right:6px}
+.dot.on{background:#20c997;box-shadow:0 0 0 3px #c3fae8}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.feed{display:flex;flex-direction:column;gap:8px;max-height:430px;overflow:auto}
+.fi{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:#f6fbfa;border:1px solid #e6f1ee;text-align:left;width:100%}
+.fi.new{background:#fffbe6;border-color:#ffe58f}
+.fi img{width:34px;height:34px;border-radius:9px}
+.fi b{display:block;font-size:15px}
+.fi small{color:var(--muted)}
+.empty{color:var(--muted);text-align:center;padding:26px}
+.bar{height:10px;border-radius:5px;background:#e6f1ee;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--g),var(--t))}
+.warnline{background:#fff4e6;border:1px solid #ffd8a8;color:#a14b00;border-radius:12px;padding:10px 14px;font-weight:600}
+.okline{background:#e6fcf5;border:1px solid #96f2d7;color:#087f5b;border-radius:12px;padding:10px 14px;font-weight:600}
+.resets{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.reset{border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px;background:#fff}
+.reset b{font-size:16px} .reset p{margin:0;color:var(--sub);font-size:14px;flex:1}
+
+/* 모달 · 알림 */
+.dim{position:fixed;inset:0;background:rgba(10,30,35,.45);display:grid;place-items:center;padding:16px;z-index:50}
+.modal{background:#fff;border-radius:20px;width:100%;max-width:520px;max-height:92vh;overflow:auto;padding:22px;display:flex;flex-direction:column;gap:14px}
+.modal h3{margin:0;font-size:20px}
+.modal .fg{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.modal .full{grid-column:1/-1}
+.modal .ft{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.modal .ft .sp{flex:1}
+.merr{color:var(--warn);font-weight:700;min-height:0}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px}
+.dl dt{color:var(--sub)} .dl dd{margin:0;font-weight:700;text-align:right}
+.bigpin{font-size:56px;font-weight:900;letter-spacing:14px;text-align:center;color:var(--deep);background:var(--mint);border-radius:16px;padding:10px}
+.toasts{position:fixed;top:14px;right:14px;display:flex;flex-direction:column;gap:10px;z-index:60;width:min(400px,calc(100vw - 28px))}
+.toast{background:#fff;border-radius:16px;box-shadow:0 12px 30px rgba(0,40,50,.22);border-left:6px solid var(--g);padding:12px 14px;display:flex;gap:12px;align-items:center;text-align:left;animation:slide .3s ease}
+.toast img{width:42px;height:42px;border-radius:11px}
+.toast b{display:block;font-size:13px;color:var(--sub)}
+@keyframes slide{from{transform:translateX(110%)}to{transform:none}}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);background:#fff;z-index:55;box-shadow:-10px 0 30px rgba(0,0,0,.15);display:flex;flex-direction:column}
+.drawer .dh{display:flex;align-items:center;gap:10px;padding:16px;border-bottom:1px solid var(--line)}
+.drawer .dh h3{margin:0;flex:1}
+.drawer .feed{max-height:none;flex:1;padding:12px}
+
+/* 로그인 */
+.auth{min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(160deg,#e3faf1,#dff3f5)}
+.auth .box{width:100%;max-width:420px;padding:28px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 50px rgba(10,120,130,.15)}
+.auth img{width:96px;height:96px;border-radius:24px;margin:0 auto}
+.auth h2{text-align:center}
+.auth .lead{text-align:center;margin:0}
+.link{color:var(--t2);font-weight:700;text-decoration:underline;font-size:14px}
+
+@media(max-width:700px){
+  main{padding:16px 12px 50px}
+  .hd{padding:10px 12px}
+  table{font-size:14px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}
+  .stack td{display:flow-root;border:0;padding:4px 6px 4px 7.5em;text-align:left}
+  .stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.2em;color:var(--sub);font-size:13px;font-weight:700}
+  .stack td.num{text-align:left}
+  .modal .fg{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<div class="auth" id="v-setup" hidden>
+  <div class="box"><img src="../assets/logo.png" alt="이룸은행"><h2>서버 연결 설정이 필요해요</h2>
+  <p class="lead"><b>config.js</b> 파일에 Supabase Project URL과 anon 키를 넣은 뒤 다시 열어 주세요. 자세한 방법은 설치 안내를 확인해 주세요.</p></div>
+</div>
+
+<div class="auth" id="v-login" hidden>
+  <form class="box" id="login-form">
+    <img src="../assets/logo.png" alt="이룸은행 로고">
+    <h2>이룸은행 교사용</h2>
+    <p class="lead">관리자 계정으로 로그인해 주세요.</p>
+    <label>이메일<input type="email" id="l-email" autocomplete="username" required></label>
+    <label>비밀번호<input type="password" id="l-pw" autocomplete="current-password" required></label>
+    <div class="merr" id="l-err" role="alert"></div>
+    <button class="btn pri" style="height:50px">로그인</button>
+    <button type="button" class="link" id="l-signup">처음이신가요? 이 이메일로 교사 계정 만들기</button>
+  </form>
+</div>
+
+<div class="auth" id="v-noadmin" hidden>
+  <div class="box"><img src="../assets/logo.png" alt=""><h2>관리자 권한이 없어요</h2>
+  <p class="lead">이 계정은 이룸은행 관리자로 등록되어 있지 않아요. 처음 관리자로 등록된 선생님께 요청하거나, 설치 안내의 "관리자 추가" 방법을 확인해 주세요.</p>
+  <button class="btn sec" id="na-out">다른 계정으로 로그인</button></div>
+</div>
+
+<div id="v-app" hidden>
+  <header><div class="hd">
+    <img src="../assets/logo.png" alt="이룸은행">
+    <h1>이룸은행 <small>ER BANK · 교사용</small></h1>
+    <span class="pill" id="class-pill"><i></i><span>수업 전</span></span>
+    <div class="sp"></div>
+    <button class="hb" id="sound-btn" title="알림음">🔔 소리 켜짐</button>
+    <button class="hb" id="bell">알림<span class="bd" id="bell-bd" hidden>0</span></button>
+    <button class="hb" id="logout">로그아웃</button>
+  </div></header>
+  <nav><div class="in" id="tabs">
+    <button data-v="dash" class="on">대시보드</button>
+    <button data-v="students">학생·계좌 관리</button>
+    <button data-v="ledger">거래내역</button>
+    <button data-v="stats">활동 통계</button>
+    <button data-v="class">수업 관리·초기화</button>
+  </div></nav>
+  <main id="main"></main>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<div id="drawer-root"></div>
+<div id="modal-root"></div>
+
+<script src="../config.js"></script>
+<script src="../vendor/supabase.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const won = n => Number(n || 0).toLocaleString('ko-KR');
+const dt = s => s ? new Date(s).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '-';
+const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const KIND = { in: '입금', out: '출금', adjust: '조정', open: '개설' };
+const ERR = {
+  NAME_REQUIRED: '이름을 입력해 주세요.', ACCOUNT_FORMAT: '계좌번호는 숫자 4~14자리로 입력해 주세요.',
+  BALANCE_INVALID: '금액은 0원 이상 1억 원 이하로 입력해 주세요.', LEVEL_INVALID: '레벨을 선택해 주세요.',
+  PIN_FORMAT: 'PIN은 숫자 4자리로 입력해 주세요.', PIN_REQUIRED: '새 학생은 PIN을 꼭 정해 주세요.',
+  PIN_DUPLICATE: '다른 활성 계좌가 이미 쓰고 있는 PIN이에요. 다른 숫자를 정해 주세요.',
+  ACCOUNT_DUPLICATE: '이미 있는 계좌번호예요.', DUPLICATE: '계좌번호나 PIN이 겹쳐요.', NOT_FOUND: '학생을 찾을 수 없어요.',
+  NETWORK: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.', NOT_ADMIN: '관리자 권한이 필요해요.', IDLE_INVALID: '자동 로그아웃 시간은 1~60분이에요.'
+};
+const emsg = c => ERR[c] || ('문제가 생겼어요' + (c ? ` (${c})` : ''));
+const cfg = window.ERBANK_CONFIG || {};
+const show = id => ['v-setup', 'v-login', 'v-noadmin', 'v-app'].forEach(v => $('#' + v).hidden = v !== id);
+
+if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || !window.supabase) { show('v-setup'); } else {
+
+const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: 'erbank-teacher' }
+});
+async function rpc(fn, args) {
+  try {
+    const { data, error } = await sb.rpc(fn, args || {});
+    if (error) {
+      if (/NOT_ADMIN/.test(error.message)) return { ok: false, code: 'NOT_ADMIN' };
+      return { ok: false, code: 'NETWORK', detail: error.message };
+    }
+    return data;
+  } catch (e) { return { ok: false, code: 'NETWORK' }; }
+}
+const isErr = r => !r || (r.ok === false);
+
+/* ---------- 모달 ---------- */
+function modal(html, bind) {
+  const root = $('#modal-root');
+  root.innerHTML = `<div class="dim"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
+  const close = () => { root.innerHTML = ''; };
+  root.querySelector('.dim').addEventListener('click', e => { if (e.target.classList.contains('dim')) close(); });
+  bind && bind(root.querySelector('.modal'), close);
+  const f = root.querySelector('input,select'); f && f.focus();
+}
+function confirmBox({ title, text, ok = '확인', danger = false, check }) {
+  return new Promise(res => {
+    modal(`<h3>${esc(title)}</h3><p style="margin:0;color:var(--sub)">${text}</p>
+      ${check ? `<label class="chk"><input type="checkbox" id="cf-c"> ${esc(check)}</label>` : ''}
+      <div class="ft"><button class="btn sec" id="cf-n">취소</button><button class="btn ${danger ? 'red' : 'pri'}" id="cf-y" ${check ? 'disabled' : ''}>${esc(ok)}</button></div>`,
+      (m, close) => {
+        if (check) m.querySelector('#cf-c').onchange = e => m.querySelector('#cf-y').disabled = !e.target.checked;
+        m.querySelector('#cf-n').onclick = () => { close(); res(false); };
+        m.querySelector('#cf-y').onclick = () => { close(); res(true); };
+      });
+  });
+}
+function info(title, text) { modal(`<h3>${esc(title)}</h3><p style="margin:0">${text}</p><div class="ft"><button class="btn pri" id="i-ok">확인</button></div>`, (m, c) => m.querySelector('#i-ok').onclick = c); }
+
+/* ---------- 로그인 ---------- */
+$('#login-form').onsubmit = async e => {
+  e.preventDefault();
+  $('#l-err').textContent = '';
+  const { error } = await sb.auth.signInWithPassword({ email: $('#l-email').value.trim(), password: $('#l-pw').value });
+  if (error) { $('#l-err').textContent = /Invalid login/i.test(error.message) ? '이메일 또는 비밀번호가 맞지 않아요.' : /confirm/i.test(error.message) ? '이메일 인증을 먼저 완료해 주세요.' : '로그인하지 못했어요: ' + error.message; return; }
+  enter();
+};
+$('#l-signup').onclick = async () => {
+  const email = $('#l-email').value.trim(), password = $('#l-pw').value;
+  if (!email || password.length < 6) { $('#l-err').textContent = '이메일과 6자 이상의 비밀번호를 먼저 입력해 주세요.'; return; }
+  const { data, error } = await sb.auth.signUp({ email, password });
+  if (error) { $('#l-err').textContent = '계정을 만들지 못했어요: ' + error.message; return; }
+  if (!data.session) { $('#l-err').textContent = '계정을 만들었어요. 받은 편지함의 인증 메일을 확인한 뒤 로그인해 주세요.'; return; }
+  enter();
+};
+async function enter() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) { show('v-login'); return; }
+  const r = await rpc('admin_claim_first');
+  if (isErr(r) || !r.is_admin) { show('v-noadmin'); return; }
+  show('v-app');
+  startLive();
+  go('dash');
+}
+$('#na-out').onclick = async () => { await sb.auth.signOut(); show('v-login'); };
+$('#logout').onclick = async () => { if (await confirmBox({ title: '로그아웃할까요?', text: '실시간 알림도 멈춰요.' })) { stopLive(); await sb.auth.signOut(); show('v-login'); } };
+
+/* ---------- 탭 ---------- */
+let view = 'dash', students = [], dash = null;
+$('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.v); };
+function go(v) {
+  view = v;
+  $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  ({ dash: vDash, students: vStudents, ledger: vLedger, stats: vStats, class: vClass })[v]();
+}
+async function loadStudents() { const r = await rpc('admin_list_students'); students = Array.isArray(r) ? r : []; return students; }
+async function loadDash() {
+  const r = await rpc('admin_dashboard'); if (isErr(r)) return null; dash = r;
+  const on = r.settings.class_active, p = $('#class-pill');
+  p.classList.toggle('on', on);
+  p.querySelector('span').textContent = on ? `수업 중 · ${r.current_class ? r.current_class.title : ''}` : '수업 시간 아님';
+  return r;
+}
+
+/* ---------- 대시보드 ---------- */
+async function vDash() {
+  const m = $('#main');
+  m.innerHTML = `<h2>대시보드</h2><p class="lead">학생들의 송금 상황을 실시간으로 보여 줘요.</p>
+    <div class="grid stats" id="d-stats"></div>
+    <div class="grid two" style="margin-top:16px">
+      <div class="box"><h3>실시간 입금 알림</h3><div class="feed" id="d-feed"></div></div>
+      <div class="box"><h3>최근 거래내역</h3><div class="scroll"><table class="stack" id="d-recent"></table></div></div>
+    </div>`;
+  await refreshDash();
+}
+async function refreshDash() {
+  if (view !== 'dash') return;
+  const [d, recent] = await Promise.all([loadDash(), rpc('admin_recent_transfers', { p_limit: 12 })]);
+  if (!d || view !== 'dash') return;
+  $('#d-stats').innerHTML = [
+    ['등록된 학생', `${d.students}명`], ['활성화된 계좌', `${d.active}개`], ['지금 접속 중', `${d.online}명`],
+    ['오늘 송금 건수', `${d.today_count}건`], ['오늘 총 송금액', `${won(d.today_total)}원`]
+  ].map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
+  drawFeed($('#d-feed'));
+  const rows = Array.isArray(recent) ? recent : [];
+  $('#d-recent').innerHTML = rows.length ? `<thead><tr><th>시간</th><th>보낸 사람</th><th>받은 사람</th><th class="num">금액</th></tr></thead><tbody>` +
+    rows.map(t => `<tr class="click" data-t="${esc(t.id)}"><td data-l="시간">${dt(t.created_at)}</td><td data-l="보낸 사람">${esc(t.from_name)}님</td><td data-l="받은 사람">${esc(t.to_name)}님</td><td class="num" data-l="금액"><b>${won(t.amount)}원</b></td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="empty">아직 거래가 없어요.</td></tr></tbody>';
+  $('#d-recent').onclick = e => { const r = e.target.closest('tr[data-t]'); r && txDetail(r.dataset.t); };
+}
+
+/* ---------- 실시간 알림 ---------- */
+let notis = [], lastId = 0, liveCh = null, pollT = null, soundOn = true, actx = null, seen = new Set();
+function beep() {
+  if (!soundOn) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    [[1046.5, 0], [1568, .15]].forEach(([f, d]) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = f; g.gain.setValueAtTime(.0001, actx.currentTime + d);
+      g.gain.exponentialRampToValueAtTime(.3, actx.currentTime + d + .02);
+      g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime + d + .4);
+      o.connect(g).connect(actx.destination); o.start(actx.currentTime + d); o.stop(actx.currentTime + d + .45);
+    });
+  } catch (e) {}
+}
+$('#sound-btn').onclick = () => { soundOn = !soundOn; $('#sound-btn').textContent = soundOn ? '🔔 소리 켜짐' : '🔕 소리 꺼짐'; if (soundOn) beep(); };
+async function startLive() {
+  const r = await rpc('admin_notifications', { p_after_id: 0, p_limit: 100 });
+  notis = Array.isArray(r) ? r : [];
+  notis.forEach(n => seen.add(n.id));
+  lastId = notis.reduce((a, n) => Math.max(a, n.id), 0);
+  badge();
+  // Supabase Realtime (관리자만 읽을 수 있는 테이블)
+  try {
+    liveCh = sb.channel('teacher-noti')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'teacher_notifications' }, () => pull())
+      .subscribe();
+  } catch (e) {}
+  // 실시간 연결이 끊겨도 놓치지 않도록 5초마다 확인
+  pollT = setInterval(() => { if (!document.hidden) pull(); }, 5000);
+}
+function stopLive() { clearInterval(pollT); if (liveCh) sb.removeChannel(liveCh); liveCh = null; }
+let pulling = false;
+async function pull() {
+  if (pulling) return; pulling = true;
+  const r = await rpc('admin_notifications', { p_after_id: lastId, p_limit: 100 });
+  pulling = false;
+  if (!Array.isArray(r)) return;
+  if (!r.length) {
+    // 알림 초기화 등으로 목록이 비었는지 확인
+    return;
+  }
+  const fresh = r.filter(n => !seen.has(n.id)).sort((a, b) => a.id - b.id);
+  fresh.forEach((n, i) => { seen.add(n.id); notis.unshift(n); setTimeout(() => toast(n), i * 500); });
+  lastId = Math.max(lastId, ...r.map(n => n.id));
+  badge();
+  const f = $('#d-feed'); if (f) drawFeed(f, new Set(fresh.map(n => n.id)));
+  const df = $('#dr-feed'); if (df) drawFeed(df);
+  if (view === 'dash') refreshDash(); else if (fresh.length) loadDash();
+}
+function badge() { const u = notis.filter(n => !n.is_read).length; $('#bell-bd').hidden = !u; $('#bell-bd').textContent = u > 99 ? '99+' : u; }
+function feedItem(n, isNew) {
+  return `<button class="fi ${isNew ? 'new' : ''}" data-t="${esc(n.transfer_id || '')}"><img src="../assets/icon-192.png" alt=""><div><b>${esc(n.message)}</b>
+    <small>${esc(n.from_name)}님 → ${esc(n.to_name)}님 · ${dt(n.created_at)}</small></div></button>`;
+}
+function drawFeed(el, fresh) {
+  el.innerHTML = notis.length ? notis.slice(0, 60).map(n => feedItem(n, fresh && fresh.has(n.id))).join('') : '<div class="empty">아직 알림이 없어요. 학생이 송금하면 여기에 바로 나타나요.</div>';
+  el.onclick = e => { const b = e.target.closest('.fi'); if (b && b.dataset.t) txDetail(b.dataset.t); };
+}
+function toast(n) {
+  beep();
+  const t = document.createElement('button');
+  t.className = 'toast';
+  t.innerHTML = `<img src="../assets/icon-192.png" alt=""><div><b>이룸은행 · 방금</b>${esc(n.message)}<br><small style="color:var(--muted)">받은 사람: ${esc(n.to_name)}님 · 눌러서 자세히 보기</small></div>`;
+  t.onclick = () => { t.remove(); if (n.transfer_id) txDetail(n.transfer_id); };
+  $('#toasts').prepend(t);
+  setTimeout(() => t.remove(), 9000);
+  while ($('#toasts').children.length > 5) $('#toasts').lastElementChild.remove();
+}
+$('#bell').onclick = async () => {
+  $('#drawer-root').innerHTML = `<div class="dim" id="dr-dim" style="background:rgba(10,30,35,.25)"></div><aside class="drawer"><div class="dh"><h3>알림 목록</h3><button class="btn sm sec" id="dr-x">닫기</button></div><div class="feed" id="dr-feed"></div></aside>`;
+  drawFeed($('#dr-feed'));
+  const close = () => $('#drawer-root').innerHTML = '';
+  $('#dr-x').onclick = close; $('#dr-dim').onclick = close;
+  await rpc('admin_mark_notifications_read');
+  notis.forEach(n => n.is_read = true); badge();
+};
+async function txDetail(id) {
+  const t = await rpc('admin_transfer_detail', { p_transfer_id: id });
+  if (!t || t.ok === false) { info('거래 정보', '이 거래는 삭제되었거나 찾을 수 없어요.'); return; }
+  modal(`<h3>거래 상세 정보</h3><dl class="dl">
+    <dt>거래 시간</dt><dd>${new Date(t.created_at).toLocaleString('ko-KR')}</dd>
+    <dt>보낸 사람</dt><dd>${esc(t.from_name)}님 (${esc(t.from_account)})</dd>
+    <dt>받은 사람</dt><dd>${esc(t.to_name)}님 (${esc(t.to_account)})</dd>
+    <dt>금액</dt><dd style="font-size:22px;color:var(--t2)">${won(t.amount)}원</dd>
+    <dt>보낸 사람 잔액</dt><dd>${won(t.from_balance_after)}원</dd>
+    <dt>받은 사람 잔액</dt><dd>${won(t.to_balance_after)}원</dd>
+    <dt>거래 번호</dt><dd style="font-size:12px;font-weight:500;color:var(--muted)">${esc(t.id)}</dd></dl>
+    <div class="ft"><button class="btn pri" id="x">닫기</button></div>`, (m, c) => m.querySelector('#x').onclick = c);
+}
+
+/* ---------- 학생·계좌 관리 ---------- */
+async function vStudents() {
+  const m = $('#main');
+  m.innerHTML = `<h2>학생·계좌 관리</h2><p class="lead">학생을 등록하고 계좌, PIN, 잔액, 레벨을 관리해요. 레벨을 바꾸면 학생 화면에 몇 초 안에 반영돼요.</p>
+    <div class="toolbar"><button class="btn pri" id="add">＋ 학생 추가</button><div class="sp"></div>
+      <button class="btn sec sm" id="all1">전체 레벨 1</button><button class="btn sec sm" id="all2">전체 레벨 2</button></div>
+    <div class="box scroll"><table class="stack" id="st-table"></table></div>`;
+  $('#add').onclick = () => studentForm(null);
+  $('#all1').onclick = () => setAll(1); $('#all2').onclick = () => setAll(2);
+  await drawStudents();
+}
+async function setAll(l) { if (await confirmBox({ title: `모든 학생을 레벨 ${l}로 바꿀까요?`, text: l === 1 ? '노란 테두리와 단계별 안내가 모두에게 보여요.' : '안내 없이 스스로 해 보는 모드예요.' })) { await rpc('admin_set_level_all', { p_level: l }); drawStudents(); } }
+async function drawStudents() {
+  await loadStudents();
+  const t = $('#st-table'); if (!t) return;
+  if (!students.length) { t.innerHTML = '<tbody><tr><td class="empty">아직 등록된 학생이 없어요. "학생 추가"를 눌러 시작해 주세요.</td></tr></tbody>'; return; }
+  t.innerHTML = `<thead><tr><th>이름</th><th>계좌번호</th><th>레벨</th><th class="num">초기 잔액</th><th class="num">현재 잔액</th><th>계좌</th><th>접속</th><th>관리</th></tr></thead><tbody>` +
+    students.map(s => `<tr data-id="${esc(s.id)}">
+      <td data-l="이름"><b>${esc(s.name)}</b>님</td><td data-l="계좌번호">${esc(s.account_no)}</td>
+      <td data-l="레벨"><span class="seg"><button class="${s.level == 1 ? 'on l1' : ''}" data-a="l1">1</button><button class="${s.level == 2 ? 'on' : ''}" data-a="l2">2</button></span></td>
+      <td class="num" data-l="초기 잔액">${won(s.initial_balance)}원</td><td class="num" data-l="현재 잔액"><b>${won(s.balance)}원</b></td>
+      <td data-l="계좌"><button class="sw ${s.is_active ? 'on' : ''}" data-a="act" aria-label="활성화"></button></td>
+      <td data-l="접속"><span class="dot ${s.online ? 'on' : ''}"></span>${s.online ? '접속 중' : '-'}</td>
+      <td data-l="관리"><div class="acts"><button class="btn sm sec" data-a="edit">수정</button><button class="btn sm sec" data-a="pin">PIN</button><button class="btn sm sec" data-a="bal">잔액</button><button class="btn sm sec" data-a="hist">내역</button></div></td></tr>`).join('') + '</tbody>';
+  t.onclick = async e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const s = students.find(x => x.id === b.closest('tr').dataset.id); if (!s) return;
+    const a = b.dataset.a;
+    if (a === 'l1' || a === 'l2') { await rpc('admin_set_level', { p_id: s.id, p_level: a === 'l1' ? 1 : 2 }); drawStudents(); }
+    if (a === 'act') {
+      const r = await rpc('admin_set_active', { p_id: s.id, p_active: !s.is_active });
+      if (isErr(r)) info('바꾸지 못했어요', esc(emsg(r && r.code)));
+      drawStudents();
+    }
+    if (a === 'edit') studentForm(s);
+    if (a === 'pin') revealPin(s);
+    if (a === 'bal') adjustForm(s);
+    if (a === 'hist') { go('ledger'); setTimeout(() => { $('#f-st').value = s.id; runLedger(); }, 50); }
+  };
+}
+function genAccount() {
+  for (let i = 0; i < 50; i++) { const n = String(100000 + Math.floor(Math.random() * 900000)); if (!students.some(s => s.account_no === n)) return n; }
+  return String(Date.now()).slice(-8);
+}
+function studentForm(s) {
+  const isNew = !s;
+  modal(`<h3>${isNew ? '학생 추가' : `${esc(s.name)}님 정보 수정`}</h3>
+    <div class="fg">
+      <label class="full">학생 이름<input id="f-name" maxlength="30" value="${esc(s ? s.name : '')}" placeholder="예: 김민수"></label>
+      <label>계좌번호 (숫자 4~14자리)<input id="f-acc" inputmode="numeric" maxlength="14" value="${esc(s ? s.account_no : genAccount())}"></label>
+      <label>로그인 PIN (숫자 4자리)<input id="f-pin" inputmode="numeric" maxlength="4" placeholder="${isNew ? '예: 1234' : '바꿀 때만 입력'}"></label>
+      <label>초기 잔액 (원)<input id="f-init" inputmode="numeric" value="${s ? s.initial_balance : 10000}"></label>
+      <label>학습 레벨<select id="f-lv"><option value="1">레벨 1 · 단계별 안내</option><option value="2">레벨 2 · 혼자 하기</option></select></label>
+      <label class="chk full"><input type="checkbox" id="f-act" ${!s || s.is_active ? 'checked' : ''}> 계좌 활성화 (끄면 로그인·입금이 막혀요)</label>
+    </div>
+    ${isNew ? '<p style="margin:0;color:var(--sub);font-size:14px">처음 잔액은 초기 잔액과 같게 시작해요.</p>' : '<p style="margin:0;color:var(--sub);font-size:14px">초기 잔액을 바꿔도 현재 잔액은 그대로예요. 현재 잔액은 "잔액" 버튼으로 조정해요.</p>'}
+    <div class="merr" id="f-err" role="alert"></div>
+    <div class="ft">${isNew ? '' : '<button class="btn red" id="f-del">학생 삭제</button>'}<div class="sp"></div><button class="btn sec" id="f-x">취소</button><button class="btn pri" id="f-ok">${isNew ? '등록하기' : '저장하기'}</button></div>`,
+    (m, close) => {
+      m.querySelector('#f-lv').value = s ? s.level : 1;
+      m.querySelector('#f-x').onclick = close;
+      m.querySelector('#f-ok').onclick = async () => {
+        const pin = m.querySelector('#f-pin').value.trim();
+        const init = Number(m.querySelector('#f-init').value.replace(/[^0-9]/g, ''));
+        if (pin && !/^[0-9]{4}$/.test(pin)) { m.querySelector('#f-err').textContent = emsg('PIN_FORMAT'); return; }
+        const r = await rpc('admin_save_student', {
+          p_id: s ? s.id : null, p_name: m.querySelector('#f-name').value, p_account_no: m.querySelector('#f-acc').value,
+          p_pin: pin || null, p_initial_balance: init, p_level: Number(m.querySelector('#f-lv').value), p_is_active: m.querySelector('#f-act').checked
+        });
+        if (isErr(r)) { m.querySelector('#f-err').textContent = emsg(r && r.code); return; }
+        close(); drawStudents();
+      };
+      const del = m.querySelector('#f-del');
+      if (del) del.onclick = async () => {
+        close();
+        if (await confirmBox({ title: `${s.name}님을 삭제할까요?`, text: '계좌와 이 학생의 통장 내역이 함께 지워져요. 다른 학생의 거래 기록에는 이름이 남아요. 되돌릴 수 없어요.', ok: '삭제하기', danger: true, check: '되돌릴 수 없다는 것을 확인했어요' })) {
+          await rpc('admin_delete_student', { p_id: s.id }); drawStudents();
+        }
+      };
+    });
+}
+async function revealPin(s) {
+  if (!await confirmBox({ title: `${s.name}님의 PIN 보기`, text: '학생이 화면을 보지 않을 때 확인해 주세요. 10초 뒤 자동으로 가려져요.', ok: 'PIN 보기' })) return;
+  const r = await rpc('admin_reveal_pin', { p_id: s.id });
+  if (isErr(r)) { info('PIN 확인 실패', esc(emsg(r && r.code))); return; }
+  modal(`<h3>${esc(s.name)}님의 PIN</h3><div class="bigpin">${esc(r.pin)}</div><p style="margin:0;color:var(--sub);text-align:center">PIN을 바꾸려면 "수정"에서 새 PIN을 입력해요.</p><div class="ft"><button class="btn pri" id="x">닫기</button></div>`,
+    (m, c) => { m.querySelector('#x').onclick = c; setTimeout(() => { if (m.isConnected) c(); }, 10000); });
+}
+function adjustForm(s) {
+  modal(`<h3>${esc(s.name)}님 잔액 조정</h3>
+    <dl class="dl"><dt>초기 잔액</dt><dd>${won(s.initial_balance)}원</dd><dt>현재 잔액</dt><dd>${won(s.balance)}원</dd></dl>
+    <label>바꿀 현재 잔액 (원)<input id="a-v" inputmode="numeric" value="${s.balance}"></label>
+    <label>메모 (학생 거래내역에 보여요)<input id="a-m" maxlength="40" placeholder="예: 칭찬 보너스, 심부름 용돈"></label>
+    <div class="merr" id="a-err"></div>
+    <div class="ft"><button class="btn sec" id="a-init">초기 잔액으로</button><div class="sp"></div><button class="btn sec" id="a-x">취소</button><button class="btn pri" id="a-ok">저장</button></div>`,
+    (m, close) => {
+      m.querySelector('#a-x').onclick = close;
+      m.querySelector('#a-init').onclick = () => m.querySelector('#a-v').value = s.initial_balance;
+      m.querySelector('#a-ok').onclick = async () => {
+        const v = Number(m.querySelector('#a-v').value.replace(/[^0-9]/g, ''));
+        const r = await rpc('admin_adjust_balance', { p_id: s.id, p_new_balance: v, p_memo: m.querySelector('#a-m').value });
+        if (isErr(r)) { m.querySelector('#a-err').textContent = emsg(r && r.code); return; }
+        close(); drawStudents();
+      };
+    });
+}
+
+/* ---------- 거래내역 ---------- */
+async function vLedger() {
+  if (!students.length) await loadStudents();
+  const m = $('#main');
+  m.innerHTML = `<h2>거래내역</h2><p class="lead">학생별 통장 내역이에요. 송금 1건은 보낸 학생의 "출금"과 받은 학생의 "입금" 두 줄로 보여요.</p>
+    <div class="box"><div class="filters">
+      <label>학생<select id="f-st"><option value="">전체 학생</option>${students.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></label>
+      <label>시작 날짜<input type="date" id="f-from"></label>
+      <label>끝 날짜<input type="date" id="f-to"></label>
+      <label>구분<select id="f-kind"><option value="">전체</option><option value="in">입금</option><option value="out">출금</option><option value="adjust">선생님 조정</option><option value="open">계좌 개설</option></select></label>
+      <label>최소 금액<input id="f-min" inputmode="numeric" placeholder="원"></label>
+      <label>최대 금액<input id="f-max" inputmode="numeric" placeholder="원"></label>
+      <div style="display:flex;gap:8px"><button class="btn pri" id="f-go">검색</button><button class="btn sec" id="f-today">오늘</button><button class="btn sec" id="f-clear">초기화</button></div>
+    </div>
+    <div id="l-sum" style="color:var(--sub);margin-bottom:8px"></div>
+    <div class="scroll"><table class="stack" id="l-table"></table></div></div>`;
+  $('#f-go').onclick = runLedger;
+  $('#f-today').onclick = () => { $('#f-from').value = $('#f-to').value = localDate(); runLedger(); };
+  $('#f-clear').onclick = () => { $$('.filters input, .filters select').forEach(i => i.value = ''); runLedger(); };
+  $$('.filters select').forEach(s => s.onchange = runLedger);
+  await runLedger();
+}
+async function runLedger() {
+  const n = v => { const x = String(v || '').replace(/[^0-9]/g, ''); return x ? Number(x) : null; };
+  const r = await rpc('admin_ledger', {
+    p_student: $('#f-st').value || null, p_from: $('#f-from').value || null, p_to: $('#f-to').value || null,
+    p_kind: $('#f-kind').value || null, p_min: n($('#f-min').value), p_max: n($('#f-max').value), p_limit: 500
+  });
+  const rows = Array.isArray(r) ? r : [];
+  const t = $('#l-table'); if (!t) return;
+  const outs = rows.filter(x => x.kind === 'out');
+  $('#l-sum').textContent = `${rows.length}건 · 출금 ${outs.length}건 (${won(outs.reduce((a, x) => a + Number(x.amount), 0))}원)`;
+  t.innerHTML = rows.length ? `<thead><tr><th>거래 시간</th><th>학생</th><th>구분</th><th>상대방</th><th class="num">금액</th><th class="num">거래 후 잔액</th><th>메모</th></tr></thead><tbody>` +
+    rows.map(x => {
+      const sign = x.kind === 'in' ? '+' : x.kind === 'out' ? '-' : (x.amount >= 0 ? '+' : '-');
+      return `<tr class="${x.transfer_id ? 'click' : ''}" data-t="${esc(x.transfer_id || '')}"><td data-l="거래 시간">${dt(x.created_at)}</td><td data-l="학생"><b>${esc(x.student_name)}</b>님</td>
+      <td data-l="구분"><span class="tg ${x.kind}">${KIND[x.kind]}</span></td><td data-l="상대방">${x.kind === 'in' || x.kind === 'out' ? esc(x.counterpart) + '님' : esc(x.counterpart || '')}</td>
+      <td class="num amt ${x.kind}" data-l="금액"><b>${sign}${won(Math.abs(x.amount))}원</b></td><td class="num" data-l="거래 후 잔액">${won(x.balance_after)}원</td><td data-l="메모">${esc(x.memo || '')}</td></tr>`;
+    }).join('') + '</tbody>' : '<tbody><tr><td class="empty">조건에 맞는 거래가 없어요.</td></tr></tbody>';
+  t.onclick = e => { const tr = e.target.closest('tr[data-t]'); if (tr && tr.dataset.t) txDetail(tr.dataset.t); };
+}
+
+/* ---------- 활동 통계 ---------- */
+async function vStats() {
+  await loadStudents();
+  const max = Math.max(1, ...students.map(s => Number(s.sent_total)));
+  $('#main').innerHTML = `<h2>학생별 활동 통계</h2><p class="lead">송금에 성공한 기록만 세요. (거래내역을 삭제하면 통계도 함께 초기화돼요)</p>
+    <div class="box scroll"><table class="stack">${students.length ? `<thead><tr><th>이름</th><th>레벨</th><th class="num">현재 잔액</th><th class="num">송금 성공</th><th class="num">총 송금 금액</th><th></th><th class="num">받은 횟수</th><th class="num">받은 금액</th><th>최근 거래</th></tr></thead><tbody>` +
+    students.map(s => `<tr><td data-l="이름"><b>${esc(s.name)}</b>님</td><td data-l="레벨">레벨 ${s.level}</td><td class="num" data-l="현재 잔액">${won(s.balance)}원</td>
+      <td class="num" data-l="송금 성공">${s.sent_count}회</td><td class="num" data-l="총 송금 금액"><b>${won(s.sent_total)}원</b></td>
+      <td data-l="비율"><div class="bar"><i style="width:${Math.round(Number(s.sent_total) / max * 100)}%"></i></div></td>
+      <td class="num" data-l="받은 횟수">${s.recv_count}회</td><td class="num" data-l="받은 금액">${won(s.recv_total)}원</td><td data-l="최근 거래">${dt(s.last_tx_at)}</td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="empty">등록된 학생이 없어요.</td></tr></tbody>'}</table></div>`;
+}
+
+/* ---------- 수업 관리 · 초기화 ---------- */
+async function vClass() {
+  const [d] = await Promise.all([loadDash(), loadStudents()]);
+  const hist = await rpc('admin_class_history');
+  if (!d) return;
+  const st = d.settings, act = students.filter(s => s.is_active);
+  const inactive = students.length - act.length, diff = students.filter(s => Number(s.balance) !== Number(s.initial_balance)).length;
+  $('#main').innerHTML = `<h2>수업 관리·초기화</h2><p class="lead">수업을 시작하고 끝내며, 필요한 항목만 골라서 초기화해요.</p>
+    <div class="grid two">
+      <div class="box">
+        <h3>${st.class_active ? '🟢 지금 수업 중' : '⚪ 수업 시간이 아니에요'}</h3>
+        ${st.class_active ? `<p style="margin:0 0 12px"><b>${esc(d.current_class ? d.current_class.title : '')}</b><br><span style="color:var(--sub)">시작: ${dt(d.current_class && d.current_class.started_at)}</span></p>
+          <button class="btn red" id="end">수업 종료하기</button>`
+        : `<p style="margin:0 0 6px;color:var(--sub)">학생 로그인: <b>${st.login_when_closed ? '허용' : '막힘'}</b> · 송금: <b>${st.transfer_when_closed ? '허용' : '막힘'}</b></p>
+          <label style="margin:10px 0">수업 이름<input id="c-title" placeholder="예: 12월 15일 계좌이체 연습"></label>
+          <button class="btn pri" id="start">수업 시작하기</button>`}
+      </div>
+      <div class="box">
+        <h3>수업 시작 전 점검</h3>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div class="${students.length ? 'okline' : 'warnline'}">참여 학생 ${students.length}명 · 활성 계좌 ${act.length}개${inactive ? ` · 비활성 ${inactive}개` : ''}</div>
+          <div class="${diff ? 'warnline' : 'okline'}">${diff ? `현재 잔액이 초기 잔액과 다른 학생 ${diff}명 (필요하면 아래에서 잔액을 복구하세요)` : '모든 학생의 잔액이 초기 잔액과 같아요'}</div>
+          <div class="okline">레벨 1: ${students.filter(s => s.level == 1).length}명 · 레벨 2: ${students.filter(s => s.level == 2).length}명</div>
+        </div>
+      </div>
+    </div>
+    <div class="box scroll" style="margin-top:16px"><h3>학생별 확인</h3><table class="stack">${students.length ? `<thead><tr><th>이름</th><th>계좌</th><th>계좌번호</th><th class="num">초기 잔액</th><th class="num">현재 잔액</th><th>레벨</th><th>접속</th></tr></thead><tbody>` +
+      students.map(s => `<tr><td data-l="이름"><b>${esc(s.name)}</b>님</td><td data-l="계좌">${s.is_active ? '✅ 활성' : '⛔ 비활성'}</td><td data-l="계좌번호">${esc(s.account_no)}</td><td class="num" data-l="초기 잔액">${won(s.initial_balance)}원</td><td class="num" data-l="현재 잔액">${won(s.balance)}원</td><td data-l="레벨">레벨 ${s.level}</td><td data-l="접속"><span class="dot ${s.online ? 'on' : ''}"></span>${s.online ? '접속 중' : '-'}</td></tr>`).join('') + '</tbody>'
+      : '<tbody><tr><td class="empty">학생을 먼저 등록해 주세요.</td></tr></tbody>'}</table></div>
+
+    <div class="box" style="margin-top:16px"><h3>설정</h3>
+      <div class="filters" style="margin:0">
+        <label>학생 자동 로그아웃 (분)<input id="s-idle" type="number" min="1" max="60" value="${st.idle_minutes}"></label>
+        <label class="chk"><input type="checkbox" id="s-login" ${st.login_when_closed ? 'checked' : ''}> 수업 시간이 아닐 때도 로그인 허용</label>
+        <label class="chk"><input type="checkbox" id="s-tx" ${st.transfer_when_closed ? 'checked' : ''}> 수업 시간이 아닐 때도 송금 허용</label>
+        <button class="btn pri" id="s-save">설정 저장</button>
+      </div></div>
+
+    <div class="box" style="margin-top:16px"><h3>초기화 (항목별로 따로 실행돼요)</h3>
+      <p style="margin:0 0 12px;color:var(--sub)">기본은 모든 기록을 보존해요. 필요한 항목만 골라 실행하세요.</p>
+      <div class="grid resets">
+        <div class="reset"><b>① 잔액을 초기 잔액으로 복구</b><p>모든 학생의 현재 잔액을 초기 잔액으로 되돌려요. 거래내역은 지우지 않고 "처음 잔액으로 되돌리기" 기록이 남아요.</p><button class="btn red" data-r="bal">잔액 복구</button></div>
+        <div class="reset"><b>② 거래내역 삭제</b><p>모든 송금·입출금 기록과 활동 통계가 지워져요. 잔액은 바뀌지 않아요.</p><button class="btn red" data-r="tx">거래내역 삭제</button></div>
+        <div class="reset"><b>③ 최초 송금 경고 이력 삭제</b><p>모든 학생에게 "처음 보내는 계좌" 경고창이 다시 나타나요.</p><button class="btn red" data-r="warn">경고 이력 삭제</button></div>
+        <div class="reset"><b>④ 알림 내역 삭제</b><p>학생용·교사용 알림 목록을 비워요. 거래내역은 남아요.</p><button class="btn red" data-r="noti">알림 삭제</button></div>
+      </div></div>
+
+    <div class="box scroll" style="margin-top:16px"><h3>지난 수업 기록</h3><table class="stack">${Array.isArray(hist) && hist.length ? `<thead><tr><th>수업 이름</th><th>시작</th><th>종료</th><th class="num">송금 건수</th><th class="num">송금 금액</th></tr></thead><tbody>` +
+      hist.map(c => `<tr><td data-l="수업">${esc(c.title)}</td><td data-l="시작">${dt(c.started_at)}</td><td data-l="종료">${c.ended_at ? dt(c.ended_at) : '진행 중'}</td><td class="num" data-l="송금 건수">${c.transfer_count}건</td><td class="num" data-l="송금 금액">${won(c.transfer_total)}원</td></tr>`).join('') + '</tbody>'
+      : '<tbody><tr><td class="empty">아직 수업 기록이 없어요.</td></tr></tbody>'}</table></div>`;
+
+  const sBtn = $('#start');
+  if (sBtn) sBtn.onclick = async () => {
+    if (!act.length) { info('수업을 시작할 수 없어요', '활성화된 학생 계좌가 없어요. 학생을 먼저 등록해 주세요.'); return; }
+    await rpc('admin_start_class', { p_title: $('#c-title').value }); vClass();
+  };
+  const eBtn = $('#end');
+  if (eBtn) eBtn.onclick = () => modal(`<h3>수업을 종료할까요?</h3><p style="margin:0;color:var(--sub)">거래 기록은 그대로 보존돼요.</p>
+      <label class="chk"><input type="checkbox" id="e-login"> 학생 로그인 막기 (접속 중인 학생도 로그아웃돼요)</label>
+      <label class="chk"><input type="checkbox" id="e-tx" checked> 학생 송금 막기</label>
+      <div class="ft"><button class="btn sec" id="e-x">취소</button><button class="btn red" id="e-ok">수업 종료</button></div>`, (m, close) => {
+      m.querySelector('#e-x').onclick = close;
+      m.querySelector('#e-ok').onclick = async () => { await rpc('admin_end_class', { p_block_login: m.querySelector('#e-login').checked, p_block_transfer: m.querySelector('#e-tx').checked }); close(); vClass(); };
+    });
+  $('#s-save').onclick = async () => {
+    const r = await rpc('admin_update_settings', { p_idle_minutes: Number($('#s-idle').value), p_login_when_closed: $('#s-login').checked, p_transfer_when_closed: $('#s-tx').checked });
+    if (isErr(r)) info('저장하지 못했어요', esc(emsg(r && r.code))); else { info('저장했어요', '학생 화면에 몇 초 안에 반영돼요.'); vClass(); }
+  };
+  const RS = {
+    bal: ['잔액을 초기 잔액으로 복구할까요?', '모든 학생의 현재 잔액이 초기 잔액으로 바뀌어요. 거래내역은 지워지지 않아요.', { p_balances: true }],
+    tx: ['거래내역을 모두 삭제할까요?', '모든 송금 기록, 통장 내역, 활동 통계가 지워지고 되돌릴 수 없어요. 잔액은 바뀌지 않아요.', { p_transactions: true }],
+    warn: ['최초 송금 경고 이력을 삭제할까요?', '학생들이 어느 계좌로 보내든 처음처럼 경고창이 다시 나타나요.', { p_first_warnings: true }],
+    noti: ['알림 내역을 삭제할까요?', '학생용과 교사용 알림 목록이 모두 비워져요.', { p_notifications: true }]
+  };
+  $$('[data-r]').forEach(b => b.onclick = async () => {
+    const [title, text, args] = RS[b.dataset.r];
+    if (!await confirmBox({ title, text: esc(text), ok: '실행하기', danger: true, check: '내용을 확인했어요' })) return;
+    const r = await rpc('admin_reset', Object.assign({ p_balances: false, p_transactions: false, p_first_warnings: false, p_notifications: false }, args));
+    if (isErr(r)) { info('초기화하지 못했어요', esc(emsg(r && r.code))); return; }
+    if (args.p_notifications) { notis = []; seen = new Set(); badge(); }
+    info('완료했어요', '선택한 항목을 초기화했어요.');
+    vClass();
+  });
+}
+
+/* 다른 화면도 주기적으로 갱신 (여러 기기 동시 사용 대비) */
+setInterval(() => {
+  if ($('#v-app').hidden || document.hidden || $('#modal-root').firstElementChild) return;
+  if (view === 'students') drawStudents();
+  else if (view === 'dash') refreshDash();
+}, 8000);
+
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { stopLive(); show('v-login'); } });
+enter();
+}
+}
+</script>
+</body>
+</html>

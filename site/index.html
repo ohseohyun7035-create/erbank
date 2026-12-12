@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>이룸은행</title>
+<meta name="theme-color" content="#0fae8e">
+<link rel="icon" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{
+  --g:#10b981; --g2:#0fae8e; --t:#0b98a3; --t2:#087985; --deep:#0b5f6b;
+  --mint:#effaf6; --line:#dcece7; --ink:#18222b; --sub:#5b6b74; --muted:#8a99a1;
+  --in:#0c9f6c; --out:#e0561a; --warn:#d9480f; --neon:#ffd60a;
+  --r:22px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--mint);color:var(--ink);font-family:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:20px;line-height:1.45;-webkit-text-size-adjust:100%;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+[hidden]{display:none!important}
+.app{max-width:760px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.scr{flex:1;display:flex;flex-direction:column;padding:18px 22px 26px;gap:18px;animation:fade .2s ease}
+@keyframes fade{from{opacity:.3;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* 공통 버튼 */
+.btn{min-height:72px;border-radius:18px;font-size:26px;font-weight:800;padding:0 24px;display:flex;align-items:center;justify-content:center;gap:10px;transition:transform .08s, filter .15s}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:linear-gradient(135deg,var(--g2),var(--t));color:#fff;box-shadow:0 6px 16px rgba(11,152,163,.28)}
+.btn.sec{background:#fff;border:2px solid var(--line);color:var(--ink)}
+.btn.dim{background:#cfe0db;color:#fff;box-shadow:none}
+.row2{display:grid;grid-template-columns:1fr 1.6fr;gap:14px}
+.err{min-height:32px;color:var(--warn);font-size:21px;font-weight:700;text-align:center}
+.err:empty{min-height:0}
+
+/* 상단 바 */
+.top{display:flex;align-items:center;gap:12px;min-height:64px}
+.top .logo{width:52px;height:52px;border-radius:14px}
+.brand{font-weight:900;font-size:24px;line-height:1.1;color:var(--deep)}
+.brand small{display:block;font-size:13px;letter-spacing:.08em;color:var(--t);font-weight:800}
+.top .sp{flex:1}
+.ib{width:60px;height:60px;border-radius:16px;display:grid;place-items:center;position:relative;background:#fff;border:2px solid var(--line)}
+.ib svg{width:30px;height:30px}
+.badge{position:absolute;top:-6px;right:-6px;min-width:28px;height:28px;border-radius:14px;background:#ff3b30;color:#fff;font-size:16px;font-weight:800;display:grid;place-items:center;padding:0 7px}
+.out-btn{height:60px;padding:0 18px;border-radius:16px;background:#fff;border:2px solid var(--line);font-size:19px;font-weight:700;color:var(--sub)}
+.back{display:flex;align-items:center;gap:8px;font-size:26px;font-weight:800;min-height:64px}
+.back button{width:60px;height:60px;border-radius:16px;display:grid;place-items:center}
+.back svg{width:34px;height:34px}
+
+/* 로그인 */
+.login{align-items:center;text-align:center;justify-content:center}
+.login .big-logo{width:150px;height:150px;border-radius:36px;box-shadow:0 14px 34px rgba(11,152,163,.25)}
+.login h1{margin:8px 0 0;font-size:32px;color:var(--deep)}
+.login p{margin:0;color:var(--sub);font-size:22px}
+.dots{display:flex;gap:18px;justify-content:center;margin:8px 0}
+.dots i{width:34px;height:34px;border-radius:50%;border:3px solid #b5ccc6;background:#fff;transition:all .12s}
+.dots i.on{background:var(--t);border-color:var(--t);transform:scale(1.08)}
+.foot{font-size:15px;color:var(--muted);text-align:center}
+
+/* 키패드 */
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%;max-width:560px;margin:0 auto;border-radius:22px;padding:6px}
+.pad button{height:84px;border-radius:18px;background:#fff;border:2px solid var(--line);font-size:36px;font-weight:800;color:var(--ink);box-shadow:0 2px 0 #d3e5df}
+.pad button:active{background:#e3f6f0;transform:translateY(2px);box-shadow:none}
+.pad .fn{font-size:21px;color:var(--sub);background:#f4f8f7}
+
+/* 홈 */
+.hello{font-size:30px;font-weight:900;margin:4px 2px 0}
+.card{border-radius:28px;color:#fff;background:linear-gradient(135deg,#34d27e 0%,#12b48f 42%,#0b8f9c 100%);box-shadow:0 14px 30px rgba(10,140,150,.28);overflow:hidden;position:relative}
+.card::after{content:"";position:absolute;right:-60px;top:-60px;width:230px;height:230px;border-radius:50%;background:rgba(255,255,255,.12)}
+.card .in{padding:24px 26px 18px;position:relative;z-index:1}
+.card .nm{font-size:22px;font-weight:800;display:flex;align-items:center;gap:10px}
+.card .nm img{width:36px;height:36px;border-radius:10px;border:2px solid rgba(255,255,255,.6)}
+.card .acc{font-size:20px;opacity:.92;margin-top:6px}
+.card .owner{font-size:18px;opacity:.85}
+.bal-row{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-top:14px;flex-wrap:wrap}
+.bal{font-size:44px;font-weight:900;letter-spacing:-.5px;line-height:1.1}
+.eye{height:46px;padding:0 16px;border-radius:23px;background:rgba(255,255,255,.22);color:#fff;font-size:17px;font-weight:700}
+.card .acts{display:grid;grid-template-columns:1fr 1fr;background:rgba(5,70,80,.22);position:relative;z-index:1}
+.card .acts button{height:70px;color:#fff;font-size:22px;font-weight:800}
+.card .acts button+button{border-left:1px solid rgba(255,255,255,.3)}
+.menu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.tile{background:#fff;border:2px solid var(--line);border-radius:24px;min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-size:23px;font-weight:800;padding:14px 6px}
+.tile .ic{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:var(--mint)}
+.tile .ic svg{width:38px;height:38px}
+.tile:active{transform:scale(.97)}
+.notice{background:#fff;border-radius:18px;border:2px dashed var(--line);color:var(--sub);font-size:17px;padding:12px 16px;text-align:center}
+
+/* 레벨 1 안내 */
+.guide{background:#fff9db;border:3px solid #ffe066;border-radius:20px;padding:14px 18px 14px 62px;font-size:23px;font-weight:800;color:#5c4400;position:relative;min-height:62px;display:flex;align-items:center}
+.guide::before{content:"";position:absolute;left:16px;top:50%;width:34px;height:34px;margin-top:-17px;border-radius:50%;background:#ffd43b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%235c4400' d='M9 21h6v-1H9v1zm3-19a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z'/%3E%3C/svg%3E") center/22px no-repeat}
+.guide.shake{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-8px)}50%{transform:translateX(8px)}75%{transform:translateX(-4px)}}
+.neon{position:relative;z-index:2;outline:5px solid var(--neon);outline-offset:4px;animation:neon 1.6s ease-in-out infinite}
+@keyframes neon{0%,100%{box-shadow:0 0 0 0 rgba(255,214,10,.0),0 0 18px 4px rgba(255,214,10,.55);outline-color:rgba(255,214,10,1)}50%{box-shadow:0 0 0 6px rgba(255,214,10,.18),0 0 30px 10px rgba(255,214,10,.85);outline-color:rgba(255,230,80,.55)}}
+
+/* 이체 */
+.from{background:#fff;border-radius:20px;border:2px solid var(--line);padding:14px 18px;display:flex;align-items:center;gap:14px}
+.from img{width:46px;height:46px;border-radius:12px}
+.from b{display:block;font-size:20px}
+.from span{color:var(--t2);font-weight:800;font-size:21px}
+.q{font-size:32px;font-weight:900;text-align:center;margin:6px 0 0}
+.q small{display:block;font-size:21px;color:var(--sub);font-weight:700;margin-bottom:2px}
+.field{background:#fff;border-radius:20px;border:3px solid var(--line);padding:12px 20px}
+.field .lb{font-size:17px;color:var(--sub);font-weight:700}
+.field .val{font-size:40px;font-weight:900;min-height:56px;letter-spacing:2px;word-break:break-all}
+.field .val.ph{color:#b7c6c2;font-weight:700;letter-spacing:0;font-size:32px}
+.field.amt .val{text-align:right;letter-spacing:0}
+.mybal{text-align:right;color:var(--sub);font-size:19px;margin-top:-8px}
+.mybal b{color:var(--t2)}
+.who{background:#fff;border-radius:26px;border:2px solid var(--line);padding:28px 20px;text-align:center}
+.who .av{width:96px;height:96px;border-radius:50%;margin:0 auto 10px;display:grid;place-items:center;background:linear-gradient(135deg,#d3f9e8,#c5f1f4);font-size:42px;font-weight:900;color:var(--t2)}
+.who .n{font-size:38px;font-weight:900}
+.who .a{font-size:21px;color:var(--sub)}
+.sum{background:#fff;border-radius:24px;border:2px solid var(--line);padding:8px 22px}
+.sum div{display:flex;justify-content:space-between;gap:12px;padding:16px 0;border-bottom:1px solid #edf3f1;font-size:22px}
+.sum div:last-child{border:0}
+.sum span{color:var(--sub)}
+.sum b{text-align:right}
+.sum .hl b{color:var(--t2);font-size:28px}
+.grow{flex:1}
+.done-ic{width:130px;height:130px;border-radius:50%;margin:10px auto 0;background:linear-gradient(135deg,var(--g),var(--t));display:grid;place-items:center;box-shadow:0 12px 30px rgba(16,185,129,.35);animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+.done-ic svg{width:70px;height:70px}
+@keyframes pop{from{transform:scale(.3)}to{transform:scale(1)}}
+.done-t{font-size:36px;font-weight:900;text-align:center}
+.done-s{font-size:23px;text-align:center;color:var(--sub);margin-top:-8px}
+
+/* 거래내역 · 알림 목록 */
+.list{background:#fff;border-radius:24px;border:2px solid var(--line);overflow:hidden}
+.day{background:#f4f9f7;color:var(--sub);font-size:17px;font-weight:800;padding:8px 20px}
+.it{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;padding:16px 20px;border-bottom:1px solid #edf3f1}
+.tag{width:68px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:18px;font-weight:900}
+.tag.in{background:#e3f8ef;color:var(--in)}
+.tag.out{background:#fdebe2;color:var(--out)}
+.tag.adj{background:#edf0ff;color:#4c5fd5}
+.it .who2{font-size:22px;font-weight:800}
+.it .tm{font-size:16px;color:var(--muted)}
+.it .am{text-align:right;font-size:24px;font-weight:900}
+.it .am.in{color:var(--in)} .it .am.out{color:var(--out)} .it .am.adj{color:#4c5fd5}
+.it .ba{display:block;font-size:16px;color:var(--muted);font-weight:600}
+.empty{padding:40px 20px;text-align:center;color:var(--muted)}
+.nt{padding:16px 20px;border-bottom:1px solid #edf3f1;font-size:20px;text-align:left;width:100%}
+.nt.unread{background:#f2fbf8}
+.nt .tm{display:block;font-size:15px;color:var(--muted)}
+.info div{display:flex;justify-content:space-between;padding:20px 22px;border-bottom:1px solid #edf3f1;font-size:22px}
+.info div:last-child{border:0}
+.info span{color:var(--sub)}
+
+/* 팝업 */
+.dim-bg{position:fixed;inset:0;background:rgba(10,30,35,.5);display:grid;place-items:center;padding:20px;z-index:50;animation:fade .15s}
+.modal{background:#fff;border-radius:28px;width:100%;max-width:560px;padding:28px 24px 22px;text-align:center;display:flex;flex-direction:column;gap:14px}
+.modal h2{margin:0;font-size:30px}
+.modal .warn-ic{width:72px;height:72px;margin:0 auto;border-radius:50%;background:#fff3bf;display:grid;place-items:center;font-size:44px;font-weight:900;color:#e67700}
+.modal .who-line{font-size:30px;font-weight:900;color:var(--t2)}
+.modal p{margin:0;font-size:22px;color:var(--sub)}
+.modal .btns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}
+.modal .btns .btn{font-size:22px;min-height:68px;padding:0 10px}
+.toasts{position:fixed;top:calc(10px + env(safe-area-inset-top));left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:10px;z-index:60;pointer-events:none;padding:0 12px}
+.toast{pointer-events:auto;width:100%;max-width:620px;background:rgba(255,255,255,.97);border-radius:22px;box-shadow:0 12px 34px rgba(0,40,50,.25);padding:14px 18px;display:flex;gap:14px;align-items:center;text-align:left;animation:drop .35s cubic-bezier(.2,1.3,.4,1);border:2px solid var(--line)}
+.toast img{width:52px;height:52px;border-radius:13px}
+.toast b{display:block;font-size:16px;color:var(--sub)}
+.toast span{font-size:20px;font-weight:700;line-height:1.35}
+@keyframes drop{from{transform:translateY(-120%);opacity:0}to{transform:none;opacity:1}}
+.busy{position:fixed;inset:0;background:rgba(255,255,255,.75);display:grid;place-items:center;z-index:70;font-size:26px;font-weight:800;color:var(--t2)}
+.spin{width:64px;height:64px;border-radius:50%;border:7px solid #cde9e3;border-top-color:var(--t);animation:spin 1s linear infinite;margin:0 auto 14px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.setup{padding:40px 26px;text-align:center}
+.setup code{background:#fff;padding:2px 8px;border-radius:6px}
+
+@media (max-width:520px){
+  body{font-size:18px}
+  .scr{padding:12px 14px 20px;gap:14px}
+  .pad button{height:70px;font-size:30px}
+  .bal{font-size:36px}
+  .tile{min-height:120px;font-size:19px}
+  .tile .ic{width:52px;height:52px}
+  .q{font-size:27px}
+  .field .val{font-size:32px}
+  .btn{min-height:64px;font-size:22px}
+  .hello{font-size:25px}
+  .brand{display:none}
+}
+@media (min-height:1000px){ .pad button{height:96px} }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- 설정 안내 -->
+  <section class="scr setup" id="s-setup" hidden>
+    <img src="assets/logo.png" alt="이룸은행" style="width:120px;border-radius:28px;margin:0 auto">
+    <h2>서버 연결 설정이 필요해요</h2>
+    <p>선생님, <code>config.js</code> 파일에 Supabase 주소와 anon 키를 넣어 주세요.<br>자세한 방법은 함께 드린 <b>설치 안내</b>를 확인해 주세요.</p>
+  </section>
+
+  <!-- 로그인 -->
+  <section class="scr login" id="s-login" hidden>
+    <img class="big-logo" src="assets/logo.png" alt="이룸은행 로고">
+    <h1>이룸은행에 오신 것을 환영해요</h1>
+    <p>비밀번호 4자리를 눌러 주세요</p>
+    <div class="dots" id="login-dots"><i></i><i></i><i></i><i></i></div>
+    <div class="err" id="login-err" role="alert"></div>
+    <div class="pad" id="login-pad"></div>
+    <button class="btn pri" id="login-go" style="width:100%;max-width:560px">로그인</button>
+    <div class="foot">ER BANK · 금융생활 연습용 모의 은행이에요. 실제 돈은 오가지 않아요.</div>
+  </section>
+
+  <!-- 메인 -->
+  <section class="scr" id="s-home" hidden>
+    <div class="top">
+      <img class="logo" src="assets/logo.png" alt="이룸은행">
+      <div class="brand">이룸은행<small>ER BANK</small></div>
+      <div class="sp"></div>
+      <button class="ib" id="bell" aria-label="알림"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2" stroke-linecap="round"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg><span class="badge" id="badge" hidden>0</span></button>
+      <button class="out-btn" id="logout">로그아웃</button>
+    </div>
+    <div class="hello" id="hello"></div>
+    <div class="guide" id="g-home" hidden></div>
+    <div class="card">
+      <div class="in">
+        <div class="nm"><img src="assets/icon-192.png" alt="">이룸 입출금통장</div>
+        <div class="acc">이룸은행 <b id="h-acc"></b></div>
+        <div class="owner">예금주 <span id="h-owner"></span></div>
+        <div class="bal-row"><div class="bal" id="h-bal"></div><button class="eye" id="eye">숨기기</button></div>
+      </div>
+      <div class="acts"><button id="c-hist">거래내역</button><button id="c-send">이체</button></div>
+    </div>
+    <div class="menu">
+      <button class="tile" id="m-send"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#0b98a3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-4-4"/><path d="M20 16H6l4 4"/></svg></span>계좌이체</button>
+      <button class="tile" id="m-hist"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#0b98a3" stroke-width="2.2" stroke-linecap="round"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>거래내역</button>
+      <button class="tile" id="m-me"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#0b98a3" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>나의 정보</button>
+    </div>
+    <div class="notice" id="h-notice" hidden></div>
+  </section>
+
+  <!-- 계좌이체 -->
+  <section class="scr" id="s-tx" hidden>
+    <div class="back"><button id="tx-back" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><span id="tx-title">계좌이체</span></div>
+    <div class="guide" id="g-tx" hidden></div>
+
+    <!-- STEP 1 -->
+    <div class="scr" id="st1" style="padding:0">
+      <div class="from"><img src="assets/icon-192.png" alt=""><div><b>내 통장 <span style="color:var(--sub);font-weight:600" class="my-acc"></span></b><span class="my-bal"></span></div></div>
+      <div class="q">누구에게 보낼까요?</div>
+      <div class="field"><div class="lb">이룸은행 · 받는 사람 계좌번호</div><div class="val ph" id="acct-val">계좌번호 입력</div></div>
+      <div class="err" id="e1" role="alert"></div>
+      <div class="pad" id="pad1"></div>
+      <button class="btn pri" id="next1">다음</button>
+    </div>
+
+    <!-- STEP 2 -->
+    <div class="scr" id="st2" style="padding:0" hidden>
+      <div class="q"><small>받는 분이 맞는지 확인해요</small>이 분에게 보낼까요?</div>
+      <div class="who"><div class="av" id="who-av"></div><div class="n" id="who-n"></div><div class="a" id="who-a"></div></div>
+      <div class="grow"></div>
+      <div class="row2"><button class="btn sec" id="no2">다시 입력</button><button class="btn pri" id="yes2">네, 맞아요</button></div>
+    </div>
+
+    <!-- STEP 3 -->
+    <div class="scr" id="st3" style="padding:0" hidden>
+      <div class="q"><small id="amt-to"></small>얼마를 보낼까요?</div>
+      <div class="field amt"><div class="lb">보낼 금액</div><div class="val ph" id="amt-val">금액 입력</div></div>
+      <div class="mybal">내 잔액 <b class="my-bal"></b></div>
+      <div class="err" id="e3" role="alert"></div>
+      <div class="pad" id="pad3"></div>
+      <button class="btn pri" id="next3">다음</button>
+    </div>
+
+    <!-- STEP 4 -->
+    <div class="scr" id="st4" style="padding:0" hidden>
+      <div class="q"><small>보내기 전에 꼭 확인해요</small>이대로 보낼까요?</div>
+      <div class="sum" id="sum4"></div>
+      <div class="grow"></div>
+      <button class="btn pri" id="next4">보내기</button>
+    </div>
+
+    <!-- STEP 5 -->
+    <div class="scr" id="st5" style="padding:0" hidden>
+      <div class="q"><small>마지막 단계예요</small>비밀번호 4자리를 눌러 주세요</div>
+      <div class="dots" id="pin-dots"><i></i><i></i><i></i><i></i></div>
+      <div class="err" id="e5" role="alert"></div>
+      <div class="pad" id="pad5"></div>
+      <button class="btn pri" id="next5">확인</button>
+    </div>
+
+    <!-- STEP 6 -->
+    <div class="scr" id="st6" style="padding:0" hidden>
+      <div class="done-ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <div class="done-t">보내기 완료!</div>
+      <div class="done-s" id="done-s"></div>
+      <div class="sum" id="sum6"></div>
+      <div class="grow"></div>
+      <button class="btn pri" id="home6">메인으로 돌아가기</button>
+    </div>
+  </section>
+
+  <!-- 거래내역 -->
+  <section class="scr" id="s-hist" hidden>
+    <div class="back"><button class="go-home" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>거래내역</div>
+    <div class="from"><img src="assets/icon-192.png" alt=""><div><b>이룸 입출금통장 <span style="color:var(--sub);font-weight:600" class="my-acc"></span></b><span class="my-bal"></span></div></div>
+    <div class="list" id="hist-list"></div>
+  </section>
+
+  <!-- 알림 -->
+  <section class="scr" id="s-noti" hidden>
+    <div class="back"><button class="go-home" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>알림</div>
+    <div class="list" id="noti-list"></div>
+  </section>
+
+  <!-- 나의 정보 -->
+  <section class="scr" id="s-me" hidden>
+    <div class="back"><button class="go-home" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>나의 정보</div>
+    <div class="list info" id="me-info"></div>
+    <div class="grow"></div>
+    <button class="btn sec" id="logout2">로그아웃</button>
+  </section>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<div id="modal-root"></div>
+<div class="busy" id="busy" hidden><div><div class="spin"></div><span id="busy-t">잠시만 기다려 주세요</span></div></div>
+
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const won = n => Number(n || 0).toLocaleString('ko-KR');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cfg = window.ERBANK_CONFIG || {};
+
+const MSG = {
+  WRONG_PIN: '비밀번호가 맞지 않아요. 다시 한 번 눌러 볼까요?',
+  PIN_FORMAT: '숫자 4개를 모두 눌러 주세요.',
+  ACCOUNT_INACTIVE: '지금은 이 통장을 쓸 수 없어요. 선생님께 말씀해 주세요.',
+  CLASS_CLOSED: '지금은 은행이 문을 닫았어요. 선생님께 말씀해 주세요.',
+  TOO_MANY: '여러 번 틀렸어요. 1분 쉬고 다시 해 볼까요?',
+  SESSION_EXPIRED: '다시 로그인해 주세요.',
+  NOT_FOUND: '없는 계좌번호예요. 숫자를 다시 확인해 볼까요?',
+  SELF: '내 계좌번호예요. 받는 사람의 계좌번호를 눌러 주세요.',
+  TARGET_INACTIVE: '지금은 이 계좌로 보낼 수 없어요. 선생님께 말씀해 주세요.',
+  INSUFFICIENT: '잔액이 부족해요. 내 잔액보다 적게 보내 주세요.',
+  AMOUNT_INVALID: '1원 이상 입력해 주세요.',
+  AMOUNT_TOO_BIG: '너무 큰 금액이에요.',
+  TRANSFER_CLOSED: '지금은 보낼 수 없어요. 선생님께 말씀해 주세요.',
+  NETWORK: '인터넷 연결이 불안정해요. 잠시 후 다시 눌러 주세요.',
+  RETRY: '잠시 후 다시 눌러 주세요.',
+  BAD_REQUEST: '다시 처음부터 해 볼까요?'
+};
+const msg = c => MSG[c] || '문제가 생겼어요. 선생님께 말씀해 주세요.';
+
+if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || !window.supabase) {
+  $('#s-setup').hidden = false;
+} else {
+
+const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+});
+async function rpc(fn, args) {
+  try {
+    const { data, error } = await sb.rpc(fn, args);
+    if (error) return { ok: false, code: 'NETWORK', detail: error.message };
+    return data;
+  } catch (e) { return { ok: false, code: 'NETWORK' }; }
+}
+const store = {
+  get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) {} }
+};
+
+let token = store.get('erb_token');
+let me = null;              // student_state 결과
+let lastNoti = Number(store.get('erb_last_noti') || 0);
+let hideBal = store.get('erb_hide') === '1';
+let screen = '';
+let pollTimer = null;
+
+/* ---------- 소리 ---------- */
+let actx = null;
+function ding() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    [[880, 0], [1318.5, .16]].forEach(([f, d]) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, actx.currentTime + d);
+      g.gain.exponentialRampToValueAtTime(0.35, actx.currentTime + d + .02);
+      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + d + .45);
+      o.connect(g).connect(actx.destination); o.start(actx.currentTime + d); o.stop(actx.currentTime + d + .5);
+    });
+  } catch (e) {}
+}
+document.addEventListener('pointerdown', () => { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} }, { once: true });
+
+/* ---------- 화면 전환 ---------- */
+function show(id) {
+  $$('.app > section').forEach(s => s.hidden = s.id !== id);
+  screen = id;
+  window.scrollTo(0, 0);
+  updateGuide();
+}
+function busy(on, t) { $('#busy').hidden = !on; $('#busy-t').textContent = t || '잠시만 기다려 주세요'; }
+
+/* ---------- 키패드 ---------- */
+function makePad(el, onKey) {
+  const keys = ['1','2','3','4','5','6','7','8','9','clear','0','back'];
+  el.innerHTML = keys.map(k => k === 'clear' ? '<button class="fn" data-k="clear">전체 지움</button>'
+    : k === 'back' ? '<button class="fn" data-k="back" aria-label="지우기">⌫ 지우기</button>'
+    : `<button data-k="${k}">${k}</button>`).join('');
+  el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) onKey(b.dataset.k); });
+}
+const edit = (v, k, max) => k === 'back' ? v.slice(0, -1) : k === 'clear' ? '' : (v.length < max ? v + k : v);
+const dots = (el, n) => el.querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i < n));
+
+/* ---------- 레벨 1 안내 ---------- */
+const isL1 = () => me && Number(me.level) === 1;
+function neon(els) {
+  $$('.neon').forEach(e => e.classList.remove('neon'));
+  if (!isL1()) return;
+  (els || []).filter(Boolean).forEach(e => e.classList.add('neon'));
+}
+function setGuide(el, text) {
+  if (!isL1()) { el.hidden = true; return; }
+  el.hidden = false; el.textContent = text;
+}
+function nudge(text) {        // 잘못된 버튼을 눌렀을 때
+  const g = screen === 's-home' ? $('#g-home') : $('#g-tx');
+  if (isL1()) { g.hidden = false; g.textContent = text; g.classList.remove('shake'); void g.offsetWidth; g.classList.add('shake'); }
+}
+function updateGuide() {
+  $('#g-home').hidden = true; $('#g-tx').hidden = true;
+  if (!me) { neon([]); return; }
+  if (screen === 's-home') {
+    if (modalOpen()) return;
+    setGuide($('#g-home'), '돈을 보내려면 "계좌이체"를 눌러 보세요.');
+    neon([$('#m-send')]);
+    return;
+  }
+  if (screen !== 's-tx') { neon([]); return; }
+  const g = $('#g-tx');
+  if (modalOpen()) { return; }
+  switch (tx.step) {
+    case 1:
+      if (!tx.acct) { setGuide(g, '먼저 받는 사람의 계좌번호를 입력해 볼까요?'); neon([$('#pad1')]); }
+      else { setGuide(g, '계좌번호를 다 눌렀으면 "다음" 버튼을 눌러 주세요.'); neon([$('#next1')]); }
+      break;
+    case 2: setGuide(g, '받는 분의 이름이 맞는지 확인해 보세요. 맞으면 "네, 맞아요"를 눌러요.'); neon([$('#yes2')]); break;
+    case 3:
+      if (!Number(tx.amount)) { setGuide(g, '얼마를 보낼지 입력해 볼까요?'); neon([$('#pad3')]); }
+      else if (Number(tx.amount) > Number(me.balance)) { setGuide(g, '잔액보다 많아요. "지우기"를 눌러 금액을 줄여 볼까요?'); neon([$('#pad3')]); }
+      else { setGuide(g, '금액이 맞으면 "다음" 버튼을 눌러 주세요.'); neon([$('#next3')]); }
+      break;
+    case 4: setGuide(g, '받는 사람과 금액이 맞는지 확인하고 "보내기"를 눌러 주세요.'); neon([$('#next4')]); break;
+    case 5:
+      if (tx.pin.length < 4) { setGuide(g, '내 비밀번호 4자리를 눌러 주세요.'); neon([$('#pad5')]); }
+      else { setGuide(g, '이제 "확인" 버튼을 눌러 주세요.'); neon([$('#next5')]); }
+      break;
+    case 6: setGuide(g, '잘 보냈어요! "메인으로 돌아가기"를 눌러 주세요.'); neon([$('#home6')]); break;
+  }
+}
+
+/* ---------- 팝업 ---------- */
+function modalOpen() { return !!$('#modal-root').firstElementChild; }
+function modal(html, bind) {
+  const root = $('#modal-root');
+  root.innerHTML = `<div class="dim-bg"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
+  const close = () => { root.innerHTML = ''; updateGuide(); };
+  bind && bind(root, close);
+  return close;
+}
+function alertBox(title, text, then) {
+  modal(`<h2>${esc(title)}</h2><p>${esc(text)}</p><button class="btn pri" id="ok-x">확인</button>`, (r, close) => {
+    neon([r.querySelector('#ok-x')]);
+    r.querySelector('#ok-x').onclick = () => { close(); then && then(); };
+  });
+}
+
+/* ---------- 로그인 ---------- */
+let lpin = '';
+makePad($('#login-pad'), k => {
+  lpin = edit(lpin, k, 4); dots($('#login-dots'), lpin.length); $('#login-err').textContent = '';
+});
+$('#login-go').onclick = async () => {
+  if (lpin.length < 4) { $('#login-err').textContent = '숫자 4개를 모두 눌러 주세요.'; return; }
+  busy(true, '로그인하는 중');
+  const r = await rpc('student_login', { p_pin: lpin });
+  busy(false);
+  lpin = ''; dots($('#login-dots'), 0);
+  if (!r || !r.ok) { $('#login-err').textContent = msg(r && r.code); return; }
+  token = r.token; store.set('erb_token', token);
+  lastNoti = -1;   // 첫 상태를 받은 뒤 기존 알림은 팝업하지 않음
+  await refresh(true);
+  goHome();
+  startPoll();
+};
+
+function logout(reason) {
+  if (token) rpc('student_logout', { p_token: token });
+  token = null; me = null; store.set('erb_token', null); store.set('erb_last_noti', null);
+  stopPoll(); $('#modal-root').innerHTML = ''; $('#toasts').innerHTML = '';
+  show('s-login'); neon([]);
+  $('#login-err').textContent = reason || '';
+}
+$('#logout').onclick = () => logout();
+$('#logout2').onclick = () => logout();
+
+/* ---------- 상태 갱신 ---------- */
+async function refresh(first) {
+  if (!token) return;
+  const r = await rpc('student_state', { p_token: token });
+  if (!r) return;
+  if (!r.ok) {
+    if (r.code === 'NETWORK') return;   // 잠깐 끊김: 다음에 다시
+    logout(r.code === 'SESSION_EXPIRED' ? '오랫동안 쓰지 않아서 로그아웃되었어요. 다시 로그인해 주세요.' : msg(r.code));
+    return;
+  }
+  const levelChanged = me && Number(me.level) !== Number(r.level);
+  me = r;
+  if (lastNoti < 0 || first && !lastNoti) { lastNoti = Number(r.last_notification_id); store.set('erb_last_noti', lastNoti); }
+  paint();
+  if (levelChanged) updateGuide();
+  if (Number(r.last_notification_id) > lastNoti) await pullNoti();
+}
+function paint() {
+  if (!me) return;
+  $('#hello').textContent = `${me.name}님, 안녕하세요!`;
+  $('#h-acc').textContent = me.account_no;
+  $('#h-owner').textContent = `${me.name}님`;
+  $('#h-bal').textContent = hideBal ? '잔액 숨김' : `${won(me.balance)}원`;
+  $('#eye').textContent = hideBal ? '보이기' : '숨기기';
+  $$('.my-acc').forEach(e => e.textContent = me.account_no);
+  $$('.my-bal').forEach(e => e.textContent = `${won(me.balance)}원`);
+  const b = $('#badge'); b.hidden = !me.unread; b.textContent = me.unread > 99 ? '99+' : me.unread;
+  const n = $('#h-notice');
+  n.hidden = me.can_transfer; n.textContent = '지금은 계좌이체를 쉬는 시간이에요.';
+  idleLimit = (Number(me.idle_minutes) || 5) * 60;
+}
+$('#eye').onclick = () => { hideBal = !hideBal; store.set('erb_hide', hideBal ? '1' : '0'); paint(); };
+
+function startPoll() { stopPoll(); pollTimer = setInterval(() => { if (!document.hidden) refresh(); }, 3000); }
+function stopPoll() { clearInterval(pollTimer); pollTimer = null; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && token) refresh(); });
+
+/* ---------- 알림 ---------- */
+async function pullNoti() {
+  const r = await rpc('student_notifications', { p_token: token, p_after_id: lastNoti });
+  if (!r || !r.ok) return;
+  const items = r.items.slice().reverse();       // 오래된 것부터
+  items.forEach((n, i) => setTimeout(() => toast(n), i * 700));
+  if (items.length) { lastNoti = Math.max(lastNoti, ...items.map(n => Number(n.id))); store.set('erb_last_noti', lastNoti); }
+}
+function toast(n) {
+  ding();
+  const t = document.createElement('button');
+  t.className = 'toast';
+  t.innerHTML = `<img src="assets/icon-192.png" alt=""><div><b>이룸은행 · 지금</b><span>${esc(n.message)}</span></div>`;
+  t.onclick = () => { t.remove(); notiDetail(n); };
+  $('#toasts').prepend(t);
+  setTimeout(() => t.remove(), 7000);
+}
+const fmtTime = s => { const d = new Date(s); return d.toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+function notiDetail(n) {
+  const out = n.kind === 'out';
+  modal(`<h2>${out ? '출금' : '입금'} 알림</h2>
+    <div class="sum" style="text-align:left">
+      <div><span>${out ? '받는 분' : '보낸 분'}</span><b>${esc(out ? n.to_name : n.from_name)}님</b></div>
+      <div class="hl"><span>금액</span><b style="color:${out ? 'var(--out)' : 'var(--in)'}">${out ? '-' : '+'}${won(n.amount)}원</b></div>
+      ${n.balance_after != null ? `<div><span>거래 후 잔액</span><b>${won(n.balance_after)}원</b></div>` : ''}
+      <div><span>시간</span><b>${fmtTime(n.created_at)}</b></div>
+    </div><button class="btn pri" id="ok-x">확인</button>`, (r, close) => { r.querySelector('#ok-x').onclick = close; });
+}
+$('#bell').onclick = async () => {
+  show('s-noti');
+  const box = $('#noti-list'); box.innerHTML = '<div class="empty">불러오는 중…</div>';
+  const r = await rpc('student_notifications', { p_token: token, p_after_id: 0 });
+  if (!r || !r.ok) { box.innerHTML = `<div class="empty">${esc(msg(r && r.code))}</div>`; return; }
+  box.innerHTML = r.items.length ? r.items.map((n, i) => `<button class="nt ${n.is_read ? '' : 'unread'}" data-i="${i}">${esc(n.message)}<span class="tm">${fmtTime(n.created_at)}</span></button>`).join('')
+    : '<div class="empty">아직 알림이 없어요.</div>';
+  box.onclick = e => { const b = e.target.closest('.nt'); if (b) notiDetail(r.items[b.dataset.i]); };
+  await rpc('student_mark_read', { p_token: token });
+  if (me) { me.unread = 0; paint(); }
+};
+
+/* ---------- 메인 ---------- */
+function goHome() { show('s-home'); paint(); }
+$$('.go-home').forEach(b => b.onclick = goHome);
+$('#m-me').onclick = () => {
+  show('s-me');
+  $('#me-info').innerHTML = `<div><span>이름</span><b>${esc(me.name)}님</b></div>
+    <div><span>은행</span><b>이룸은행</b></div>
+    <div><span>계좌번호</span><b>${esc(me.account_no)}</b></div>
+    <div><span>잔액</span><b>${won(me.balance)}원</b></div>
+    <div><span>연습 단계</span><b>${Number(me.level) === 1 ? '레벨 1 (도움 받기)' : '레벨 2 (혼자 하기)'}</b></div>`;
+};
+async function openHistory() {
+  show('s-hist');
+  const box = $('#hist-list'); box.innerHTML = '<div class="empty">불러오는 중…</div>';
+  const r = await rpc('student_history', { p_token: token, p_limit: 200 });
+  if (!r || !r.ok) { box.innerHTML = `<div class="empty">${esc(msg(r && r.code))}</div>`; return; }
+  if (!r.items.length) { box.innerHTML = '<div class="empty">아직 거래내역이 없어요.</div>'; return; }
+  let day = '', html = '';
+  r.items.forEach(x => {
+    const d = new Date(x.created_at);
+    const dk = d.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+    if (dk !== day) { day = dk; html += `<div class="day">${dk}</div>`; }
+    const k = x.kind === 'in' ? 'in' : x.kind === 'out' ? 'out' : 'adj';
+    const label = { in: '입금', out: '출금', adj: x.kind === 'open' ? '개설' : '조정' }[k];
+    const sign = k === 'in' ? '+' : k === 'out' ? '-' : (x.kind === 'open' || x.amount >= 0 ? '+' : '-');
+    const who = x.kind === 'open' ? '통장 만들기' : x.kind === 'adjust' ? (x.memo || '선생님 조정') : `${x.counterpart}님`;
+    html += `<div class="it"><div class="tag ${k}">${label}</div>
+      <div><div class="who2">${esc(who)}</div><div class="tm">${d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</div></div>
+      <div class="am ${k}">${sign}${won(Math.abs(x.amount))}원<span class="ba">잔액 ${won(x.balance_after)}원</span></div></div>`;
+  });
+  box.innerHTML = html;
+}
+$('#m-hist').onclick = openHistory;
+$('#c-hist').onclick = openHistory;
+$('#m-send').onclick = startTx;
+$('#c-send').onclick = startTx;
+
+/* ---------- 계좌이체 ---------- */
+const tx = { step: 1, acct: '', target: null, amount: '', pin: '', reqId: null, warned: false };
+function startTx() {
+  if (!me.can_transfer) { alertBox('지금은 쉬는 시간', msg('TRANSFER_CLOSED')); return; }
+  Object.assign(tx, { step: 1, acct: '', target: null, amount: '', pin: '', reqId: null, warned: false });
+  show('s-tx'); step(1);
+}
+function step(n) {
+  tx.step = n;
+  for (let i = 1; i <= 6; i++) $('#st' + i).hidden = i !== n;
+  $('#tx-back').style.visibility = n === 6 ? 'hidden' : 'visible';
+  $('#tx-title').textContent = n === 6 ? '이체 완료' : `계좌이체 (${n}/5)`;
+  $$('#s-tx .err').forEach(e => e.textContent = '');
+  if (n === 1) drawAcct();
+  if (n === 3) drawAmt();
+  if (n === 5) { tx.pin = ''; dots($('#pin-dots'), 0); }
+  updateGuide();
+  window.scrollTo(0, 0);
+}
+$('#tx-back').onclick = () => {
+  if (tx.step === 1) return goHome();
+  if (tx.step === 3 && tx.warned) return step(1);
+  step(tx.step - 1);
+};
+
+// STEP 1
+function drawAcct() {
+  const v = $('#acct-val');
+  v.textContent = tx.acct || '계좌번호 입력';
+  v.classList.toggle('ph', !tx.acct);
+}
+makePad($('#pad1'), k => { tx.acct = edit(tx.acct, k, 14); $('#e1').textContent = ''; drawAcct(); updateGuide(); });
+$('#next1').onclick = async () => {
+  if (!tx.acct) { $('#e1').textContent = '계좌번호를 먼저 눌러 주세요.'; nudge('아직 계좌번호를 안 눌렀어요. 숫자 버튼을 먼저 눌러 볼까요?'); return; }
+  busy(true, '받는 분을 찾는 중');
+  const r = await rpc('student_lookup_account', { p_token: token, p_account_no: tx.acct });
+  busy(false);
+  if (!r || !r.ok) {
+    if (['SESSION_EXPIRED', 'ACCOUNT_INACTIVE', 'CLASS_CLOSED'].includes(r && r.code)) return logout(msg(r.code));
+    $('#e1').textContent = msg(r && r.code); nudge(msg(r && r.code)); return;
+  }
+  tx.target = r; tx.warned = false;
+  $('#who-av').textContent = r.name.slice(-2);
+  $('#who-n').textContent = `${r.name}님`;
+  $('#who-a').textContent = `이룸은행 ${r.account_no}`;
+  step(2);
+  if (r.first_time) firstWarn();
+};
+function firstWarn() {
+  modal(`<div class="warn-ic">!</div><h2>이 계좌로 송금하시겠어요?</h2>
+    <div class="who-line">${esc(tx.target.name)}님이 맞나요?</div>
+    <p>이 계좌로는 한 번도 이체한 적이 없어요.<br>받는 분의 이름과 계좌번호를 다시 확인해 주세요.</p>
+    <p style="font-size:20px;color:var(--ink)"><b>이룸은행 ${esc(tx.target.account_no)}</b></p>
+    <div class="guide" id="g-modal" hidden style="text-align:left"></div>
+    <div class="btns"><button class="btn sec" id="w-back">다시 확인하기</button><button class="btn pri" id="w-go">확인하고 계속하기</button></div>`,
+    (r, close) => {
+      if (isL1()) { const g = r.querySelector('#g-modal'); g.hidden = false; g.textContent = '이름이 맞는지 확인해요. 맞으면 "확인하고 계속하기"를 눌러요.'; }
+      neon([r.querySelector('#w-go')]);
+      r.querySelector('#w-back').onclick = () => { close(); step(1); };
+      r.querySelector('#w-go').onclick = () => { close(); tx.warned = true; step(3); };
+    });
+}
+// STEP 2
+$('#no2').onclick = () => step(1);
+$('#yes2').onclick = () => step(3);
+// STEP 3
+function drawAmt() {
+  const v = $('#amt-val'), a = Number(tx.amount);
+  v.textContent = a ? `${won(a)}원` : '금액 입력';
+  v.classList.toggle('ph', !a);
+  $('#amt-to').textContent = `${tx.target.name}님에게`;
+  $('#e3').textContent = a > Number(me.balance) ? `잔액이 부족해요. 내 잔액은 ${won(me.balance)}원이에요.` : '';
+}
+makePad($('#pad3'), k => {
+  let v = edit(tx.amount, k, 9); v = v.replace(/^0+/, '');
+  tx.amount = v; drawAmt(); updateGuide();
+});
+$('#next3').onclick = () => {
+  const a = Number(tx.amount);
+  if (!a) { $('#e3').textContent = '1원 이상 입력해 주세요.'; nudge('보낼 금액을 먼저 눌러 볼까요?'); return; }
+  if (a > Number(me.balance)) { $('#e3').textContent = `잔액이 부족해요. 내 잔액은 ${won(me.balance)}원이에요.`; nudge('잔액보다 많아서 보낼 수 없어요. 금액을 줄여 볼까요?'); return; }
+  tx.reqId = null;
+  const rows = [['보내는 사람', `${me.name}님`], ['받는 사람', `${tx.target.name}님`], ['받는 계좌번호', `이룸은행 ${tx.target.account_no}`],
+    ['보낼 금액', `${won(a)}원`, 'hl'], ['보낸 후 남는 잔액', `${won(Number(me.balance) - a)}원`]];
+  $('#sum4').innerHTML = rows.map(([k, v, c]) => `<div class="${c || ''}"><span>${k}</span><b>${esc(v)}</b></div>`).join('');
+  step(4);
+};
+// STEP 4
+$('#next4').onclick = () => { tx.reqId = tx.reqId || (crypto.randomUUID ? crypto.randomUUID() : uuid()); step(5); };
+function uuid() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = crypto.getRandomValues(new Uint8Array(1))[0] % 16; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }); }
+// STEP 5
+makePad($('#pad5'), k => { tx.pin = edit(tx.pin, k, 4); dots($('#pin-dots'), tx.pin.length); $('#e5').textContent = ''; updateGuide(); });
+let sending = false;
+$('#next5').onclick = async () => {
+  if (sending) return;
+  if (tx.pin.length < 4) { $('#e5').textContent = '숫자 4개를 모두 눌러 주세요.'; nudge('비밀번호 숫자 4개를 먼저 눌러 주세요.'); return; }
+  sending = true; busy(true, '돈을 보내는 중');
+  const r = await rpc('student_transfer', { p_token: token, p_request_id: tx.reqId, p_to_account: tx.target.account_no, p_amount: Number(tx.amount), p_pin: tx.pin });
+  busy(false); sending = false;
+  tx.pin = ''; dots($('#pin-dots'), 0); updateGuide();
+  if (r && r.ok) {
+    me.balance = r.balance_after; paint();
+    $('#done-s').textContent = `${r.to_name}님에게 ${won(r.amount)}원을 보냈어요.`;
+    $('#sum6').innerHTML = `<div><span>받는 사람</span><b>${esc(r.to_name)}님</b></div><div class="hl"><span>보낸 금액</span><b>${won(r.amount)}원</b></div><div><span>남은 잔액</span><b>${won(r.balance_after)}원</b></div>`;
+    step(6);
+    refresh();
+    return;
+  }
+  const c = r && r.code;
+  if (c === 'WRONG_PIN') { $('#e5').textContent = msg(c); nudge('비밀번호가 달라요. 천천히 다시 눌러 볼까요?'); return; }
+  if (c === 'NETWORK') { $('#e5').textContent = msg(c) + ' (같은 거래로 다시 보내도 두 번 보내지지 않아요)'; return; }
+  if (['SESSION_EXPIRED', 'ACCOUNT_INACTIVE', 'CLASS_CLOSED'].includes(c)) return logout(msg(c));
+  if (c === 'INSUFFICIENT') { if (r.balance != null) me.balance = r.balance; paint(); step(3); $('#e3').textContent = msg(c); return; }
+  alertBox('보내지 못했어요', msg(c), () => goHome());
+};
+// STEP 6
+$('#home6').onclick = goHome;
+
+/* ---------- 자동 로그아웃 ---------- */
+let idleLimit = 300, idle = 0, warnOpen = false;
+['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { idle = 0; }, { passive: true }));
+setInterval(() => {
+  if (!token) return;
+  idle++;
+  const left = idleLimit - idle;
+  if (warnOpen && !$('#idle-n')) warnOpen = false;
+  if (left <= 30 && left > 0 && !warnOpen && !sending) {
+    warnOpen = true;
+    modal(`<h2>곧 로그아웃돼요</h2><p><b id="idle-n">${left}</b>초 뒤에 자동으로 로그아웃돼요.</p><button class="btn pri" id="idle-k">계속 사용하기</button>`, (r, close) => {
+      neon([r.querySelector('#idle-k')]);
+      r.querySelector('#idle-k').onclick = () => { idle = 0; warnOpen = false; close(); };
+    });
+  }
+  if (warnOpen) { const n = $('#idle-n'); if (n) n.textContent = Math.max(left, 0); }
+  if (left <= 0) { warnOpen = false; logout('오랫동안 쓰지 않아서 로그아웃되었어요. 다시 로그인해 주세요.'); }
+}, 1000);
+
+/* ---------- 시작 ---------- */
+(async () => {
+  if (token) {
+    busy(true);
+    await refresh(true);
+    busy(false);
+    if (me) { goHome(); startPoll(); return; }
+  }
+  show('s-login');
+})();
+}
+}
+</script>
+</body>
+</html>

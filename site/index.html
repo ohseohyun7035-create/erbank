@@ -463,6 +463,7 @@ const MSG = {
   AMOUNT_INVALID: '1원 이상 입력해 주세요.',
   AMOUNT_TOO_BIG: '너무 큰 금액이에요.',
   TRANSFER_CLOSED: '지금은 보낼 수 없어요. 선생님께 말씀해 주세요.',
+  NEED_SQL: '은행 준비가 덜 됐어요. 선생님께 말씀해 주세요.',
   NETWORK: '인터넷 연결이 불안정해요. 잠시 후 다시 눌러 주세요.',
   RETRY: '잠시 후 다시 눌러 주세요.',
   BAD_REQUEST: '다시 처음부터 해 볼까요?',
@@ -491,7 +492,10 @@ const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY,
 async function rpc(fn, args) {
   try {
     const { data, error } = await sb.rpc(fn, args);
-    if (error) return { ok: false, code: 'NETWORK', detail: error.message };
+    if (error) {
+      if (error.code === 'PGRST202' || /Could not find the function|does not exist/i.test(error.message)) return { ok: false, code: 'NEED_SQL' };
+      return { ok: false, code: 'NETWORK', detail: error.message };
+    }
     return data;
   } catch (e) { return { ok: false, code: 'NETWORK' }; }
 }

@@ -214,6 +214,7 @@ const ERR = {
   PIN_DUPLICATE: '다른 활성 계좌가 이미 쓰고 있는 PIN이에요. 다른 숫자를 정해 주세요.',
   ACCOUNT_DUPLICATE: '이미 있는 계좌번호예요.', DUPLICATE: '계좌번호나 PIN이 겹쳐요.', NOT_FOUND: '학생을 찾을 수 없어요.',
   SCHOOL_DUPLICATE: '이미 등록된 학교 이름이에요.',
+  NEED_SQL: '데이터베이스가 예전 버전이에요. Supabase SQL Editor에서 설치 SQL(setup.sql)을 다시 실행해 주세요.',
   NO_PIN_YET: '아직 회원가입을 하지 않아서 비밀번호가 없어요.',
   NETWORK: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.', NOT_ADMIN: '관리자 권한이 필요해요.', IDLE_INVALID: '자동 로그아웃 시간은 1~60분이에요.'
 };
@@ -231,6 +232,7 @@ async function rpc(fn, args) {
     const { data, error } = await sb.rpc(fn, args || {});
     if (error) {
       if (/NOT_ADMIN/.test(error.message)) return { ok: false, code: 'NOT_ADMIN' };
+      if (error.code === 'PGRST202' || /Could not find the function|does not exist/i.test(error.message)) return { ok: false, code: 'NEED_SQL', detail: error.message };
       return { ok: false, code: 'NETWORK', detail: error.message };
     }
     return data;

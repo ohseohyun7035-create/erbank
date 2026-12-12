@@ -388,7 +388,10 @@ begin
     'last_notification_id', last_id,
     'class_active', cfg.class_active,
     'can_transfer', (cfg.class_active or cfg.transfer_when_closed),
-    'idle_minutes', cfg.idle_minutes
+    'idle_minutes', cfg.idle_minutes,
+    -- 레벨 1: 선생님 계좌로 보내는 연습 안내(숫자 하나씩 노란 네온)
+    'guide_account', case when st.level = 1 then (select account_no from public.students where is_teacher and is_active) end,
+    'guide_bank', case when st.level = 1 then (select bank from public.students where is_teacher and is_active) end
   );
 end $$;
 

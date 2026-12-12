@@ -158,6 +158,26 @@ html,body{touch-action:pan-y}
 .info div:last-child{border:0}
 .info span{color:var(--sub)}
 
+/* 한 화면 고정(스크롤 없음): 로그인·회원가입·비밀번호·이체 */
+html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
+.fit{flex:none;height:100vh;height:100dvh;min-height:0;overflow:hidden;gap:clamp(6px,1.2vh,14px);padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.fit .scr{min-height:0;gap:clamp(6px,1.2vh,14px)}
+.fit .pad{gap:clamp(6px,1vh,12px)}
+.fit .pad button{height:clamp(46px,6.6vh,84px);font-size:clamp(26px,3.4vh,36px)}
+.fit .pad .fn{font-size:clamp(17px,2vh,21px)}
+.fit .q{font-size:clamp(22px,3vh,32px);margin:0}
+.fit .q small{font-size:clamp(16px,2vh,21px)}
+.fit .btn{min-height:clamp(54px,6.4vh,72px)}
+.fit .back{min-height:clamp(48px,6vh,64px)}
+.fit .field .val{font-size:clamp(28px,3.8vh,40px);min-height:0}
+.fit .dots{margin:0}
+.fit .err{min-height:clamp(22px,3vh,32px);font-size:clamp(17px,2.2vh,21px)}
+.fit .guide{min-height:0;padding-top:10px;padding-bottom:10px;font-size:clamp(18px,2.4vh,23px)}
+.fit .from{padding:10px 16px}
+.fit .sinput{height:clamp(58px,7vh,76px)}
+.fit .lvl button{min-height:clamp(52px,6.2vh,68px)}
+@media (max-height:760px){.fit .pad button{height:clamp(40px,6vh,60px)}.fit .from img{width:34px;height:34px}.fit .from{padding:6px 12px}.fit .q small{display:none}.fit .guide{font-size:17px;padding-top:7px;padding-bottom:7px}}
+#su1 .sresults{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:6px}
 /* 회원가입 */
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
 .pick button{min-height:96px;border-radius:22px;background:#fff;border:3px solid var(--line);font-size:28px;font-weight:900;padding:10px}
@@ -228,7 +248,7 @@ html,body{touch-action:pan-y}
   </section>
 
   <!-- 로그인 -->
-  <section class="scr login" id="s-login" hidden>
+  <section class="scr login fit" id="s-login" hidden>
     <img class="big-logo" src="assets/logo.png" alt="이룸은행 로고">
     <h1>이룸은행에 오신 것을 환영해요</h1>
     <p>비밀번호 4자리를 눌러 주세요</p>
@@ -268,7 +288,7 @@ html,body{touch-action:pan-y}
   </section>
 
   <!-- 계좌이체 -->
-  <section class="scr" id="s-tx" hidden>
+  <section class="scr fit" id="s-tx" hidden>
     <div class="back"><button id="tx-back" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><span id="tx-title">계좌이체</span></div>
     <div class="guide" id="g-tx" hidden></div>
 
@@ -342,7 +362,7 @@ html,body{touch-action:pan-y}
   </section>
 
   <!-- 회원가입 -->
-  <section class="scr" id="s-signup" hidden>
+  <section class="scr fit" id="s-signup" hidden>
     <div class="back"><button id="su-back" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>회원가입</div>
     <div class="steps" id="su-steps"><i></i><i></i><i></i><i></i><i></i></div>
     <div class="scr" id="su1" style="padding:0">
@@ -394,7 +414,7 @@ html,body{touch-action:pan-y}
   </section>
 
   <!-- 비밀번호 바꾸기 -->
-  <section class="scr" id="s-pin" hidden>
+  <section class="scr fit" id="s-pin" hidden>
     <div class="back"><button id="pc-back" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>비밀번호 바꾸기</div>
     <div class="steps" id="pc-steps"><i></i><i></i><i></i></div>
     <div class="q" id="pc-q"></div>
@@ -513,6 +533,7 @@ document.addEventListener('pointerdown', () => { try { actx = actx || new (windo
 function show(id) {
   $$('.app > section').forEach(s => s.hidden = s.id !== id);
   screen = id;
+  document.documentElement.classList.toggle('lock', !!document.getElementById(id).classList.contains('fit'));
   window.scrollTo(0, 0);
   updateGuide();
 }

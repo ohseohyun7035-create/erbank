@@ -17,6 +17,14 @@ if ext == '.csv':
 else:
     df = pd.read_excel(src, dtype=str)
 df.columns = [str(c).strip() for c in df.columns]
+# 제목 줄이 첫 줄이 아닌 경우(위에 빈 줄 등) '학교명'이 있는 줄을 찾아 제목으로 사용
+if '학교명' not in df.columns:
+    for i in range(min(10, len(df))):
+        row = [str(v).strip() for v in df.iloc[i].tolist()]
+        if '학교명' in row:
+            df.columns = row
+            df = df.iloc[i + 1:].reset_index(drop=True)
+            break
 need = ['학교명', '학교급구분']
 for c in need:
     if c not in df.columns:

@@ -194,6 +194,14 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
 .sresults .sch-ic{width:52px;height:52px;border-radius:14px;background:var(--mint);display:grid;place-items:center;flex:none}
 .sresults b{display:block;font-size:25px}
 .sresults small{display:block;font-size:18px;color:var(--sub);font-weight:500}
+.bankrow{width:100%;display:flex;align-items:center;gap:12px;background:#fff;border:3px solid var(--line);border-radius:20px;padding:10px 18px;font-size:24px;font-weight:900;text-align:left}
+.bankrow .chev{margin-left:auto;width:26px;height:26px}
+.bankrow img,.bankrow i,.banks img,.banks i{width:40px;height:40px;border-radius:12px;flex:none;display:grid;place-items:center;background:#eef3f2}
+.bankrow i svg,.banks i svg{width:26px;height:26px}
+.banks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;text-align:center}
+.banks button{background:#fff;border:3px solid var(--line);border-radius:18px;padding:12px 4px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:19px;font-weight:800}
+.banks button.on{border-color:var(--t);background:#e6f7f5;color:var(--t2)}
+.banks img,.banks i{width:48px;height:48px}
 .lvl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .lvl button{min-height:68px;border-radius:18px;background:#fff;border:3px solid var(--line);font-size:24px;font-weight:900;color:var(--sub)}
 .lvl button.on{background:var(--t);border-color:var(--t);color:#fff}
@@ -296,7 +304,8 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
     <div class="scr" id="st1" style="padding:0">
       <div class="from"><img src="assets/icon-192.png" alt=""><div><b>내 통장 <span style="color:var(--sub);font-weight:600" class="my-acc"></span></b><span class="my-bal"></span></div></div>
       <div class="q">누구에게 보낼까요?</div>
-      <div class="field"><div class="lb">이룸은행 · 받는 사람 계좌번호</div><div class="val ph" id="acct-val">계좌번호 입력</div></div>
+      <button class="bankrow" id="bank-btn"><span id="bank-ic"></span><span id="bank-nm">이룸은행</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="#5b6b74" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="field"><div class="lb">받는 사람 계좌번호</div><div class="val ph" id="acct-val">계좌번호 입력</div></div>
       <div class="err" id="e1" role="alert"></div>
       <div class="pad" id="pad1"></div>
       <button class="btn pri" id="next1">다음</button>
@@ -446,6 +455,10 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const won = n => Number(n || 0).toLocaleString('ko-KR');
+const nim = n => /선생님$/.test(String(n || '')) ? String(n) : `${n}님`;
+const BANKS = ['이룸은행', 'NH농협', '국민은행', '기업은행', '신한은행', '우리은행', '하나은행', '카카오뱅크', '토스뱅크', '수협', '신협', '우체국'];
+const BANK_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="#4f6b72" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10l9-5 9 5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>';
+const bankIcon = b => b === '이룸은행' ? '<img src="assets/icon-192.png" alt="">' : `<i>${BANK_IC}</i>`;
 const fmtAcc = v => { const d = String(v || '').replace(/\D/g, ''); return [d.slice(0, 4), d.slice(4, 6), d.slice(6)].filter(Boolean).join('-'); };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cfg = window.ERBANK_CONFIG || {};
@@ -464,6 +477,7 @@ const MSG = {
   AMOUNT_INVALID: '1원 이상 입력해 주세요.',
   AMOUNT_TOO_BIG: '너무 큰 금액이에요.',
   TRANSFER_CLOSED: '지금은 보낼 수 없어요. 선생님께 말씀해 주세요.',
+  WRONG_BANK: '이 은행에는 없는 계좌번호예요. 은행을 다시 확인해 주세요.',
   NEED_SQL: '은행 준비가 덜 됐어요. 선생님께 말씀해 주세요.',
   NETWORK: '인터넷 연결이 불안정해요. 잠시 후 다시 눌러 주세요.',
   RETRY: '잠시 후 다시 눌러 주세요.',
@@ -584,7 +598,7 @@ function updateGuide() {
   if (modalOpen()) { return; }
   switch (tx.step) {
     case 1:
-      if (!tx.acct) { setGuide(g, '먼저 받는 사람의 계좌번호를 숫자 버튼으로 눌러 볼까요?'); neon([]); }
+      if (!tx.acct) { setGuide(g, '받는 사람의 은행을 확인하고, 계좌번호를 숫자 버튼으로 눌러 볼까요?'); neon([]); }
       else { setGuide(g, '계좌번호를 다 눌렀으면 "다음" 버튼을 눌러 주세요.'); neon([$('#next1')]); }
       break;
     case 2: setGuide(g, '받는 분의 이름이 맞는지 확인해 보세요. 맞으면 "네, 맞아요"를 눌러요.'); neon([$('#yes2')]); break;
@@ -710,7 +724,7 @@ function notiDetail(n) {
   const out = n.kind === 'out';
   modal(`<h2>${out ? '출금' : '입금'} 알림</h2>
     <div class="sum" style="text-align:left">
-      <div><span>${out ? '받는 분' : '보낸 분'}</span><b>${esc(out ? n.to_name : n.from_name)}님</b></div>
+      <div><span>${out ? '받는 분' : '보낸 분'}</span><b>${esc(nim(out ? n.to_name : n.from_name))}</b></div>
       <div class="hl"><span>금액</span><b style="color:${out ? 'var(--out)' : 'var(--in)'}">${out ? '-' : '+'}${won(n.amount)}원</b></div>
       ${n.balance_after != null ? `<div><span>거래 후 잔액</span><b>${won(n.balance_after)}원</b></div>` : ''}
       <div><span>시간</span><b>${fmtTime(n.created_at)}</b></div>
@@ -753,7 +767,7 @@ async function openHistory() {
     const k = x.kind === 'in' ? 'in' : x.kind === 'out' ? 'out' : 'adj';
     const label = { in: '입금', out: '출금', adj: x.kind === 'open' ? '개설' : '조정' }[k];
     const sign = k === 'in' ? '+' : k === 'out' ? '-' : (x.kind === 'open' || x.amount >= 0 ? '+' : '-');
-    const who = x.kind === 'open' ? '통장 만들기' : x.kind === 'adjust' ? (x.memo || '선생님 조정') : `${x.counterpart}님`;
+    const who = x.kind === 'open' ? '통장 만들기' : x.kind === 'adjust' ? (x.memo || '선생님 조정') : nim(x.counterpart);
     html += `<div class="it"><div class="tag ${k}">${label}</div>
       <div><div class="who2">${esc(who)}</div><div class="tm">${d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</div></div>
       <div class="am ${k}">${sign}${won(Math.abs(x.amount))}원<span class="ba">잔액 ${won(x.balance_after)}원</span></div></div>`;
@@ -766,10 +780,19 @@ $('#m-send').onclick = startTx;
 $('#c-send').onclick = startTx;
 
 /* ---------- 계좌이체 ---------- */
-const tx = { step: 1, acct: '', target: null, amount: '', pin: '', reqId: null, warned: false };
+const tx = { step: 1, bank: '이룸은행', acct: '', target: null, amount: '', pin: '', reqId: null, warned: false };
+function drawBank() { $('#bank-ic').innerHTML = bankIcon(tx.bank); $('#bank-nm').textContent = tx.bank; }
+$('#bank-btn').onclick = () => {
+  modal(`<h2>은행을 골라 주세요</h2><div class="banks">${BANKS.map(b => `<button data-b="${esc(b)}" class="${b === tx.bank ? 'on' : ''}">${bankIcon(b)}${esc(b)}</button>`).join('')}</div>
+    <button class="btn sec" id="bk-x">닫기</button>`, (m, close) => {
+    m.querySelector('#bk-x').onclick = close;
+    m.querySelector('.banks').onclick = e => { const b = e.target.closest('[data-b]'); if (!b) return; tx.bank = b.dataset.b; drawBank(); $('#e1').textContent = ''; close(); };
+  });
+};
 function startTx() {
   if (!me.can_transfer) { alertBox('지금은 쉬는 시간', msg('TRANSFER_CLOSED')); return; }
-  Object.assign(tx, { step: 1, acct: '', target: null, amount: '', pin: '', reqId: null, warned: false });
+  Object.assign(tx, { step: 1, bank: '이룸은행', acct: '', target: null, amount: '', pin: '', reqId: null, warned: false });
+  drawBank();
   show('s-tx'); step(1);
 }
 function step(n) {
@@ -800,24 +823,24 @@ makePad($('#pad1'), k => { tx.acct = edit(tx.acct, k, 14); $('#e1').textContent 
 $('#next1').onclick = async () => {
   if (!tx.acct) { $('#e1').textContent = '계좌번호를 먼저 눌러 주세요.'; nudge('아직 계좌번호를 안 눌렀어요. 숫자 버튼을 먼저 눌러 볼까요?'); return; }
   busy(true, '받는 분을 찾는 중');
-  const r = await rpc('student_lookup_account', { p_token: token, p_account_no: tx.acct });
+  const r = await rpc('student_lookup_account', { p_token: token, p_account_no: tx.acct, p_bank: tx.bank });
   busy(false);
   if (!r || !r.ok) {
     if (['SESSION_EXPIRED', 'ACCOUNT_INACTIVE', 'CLASS_CLOSED'].includes(r && r.code)) return logout(msg(r.code));
     $('#e1').textContent = msg(r && r.code); nudge(msg(r && r.code)); return;
   }
   tx.target = r; tx.warned = false;
-  $('#who-av').textContent = r.name.slice(-2);
-  $('#who-n').textContent = `${r.name}님`;
-  $('#who-a').textContent = `이룸은행 ${fmtAcc(r.account_no)}`;
+  $('#who-av').textContent = r.name.replace(/\s*선생님$/, '').slice(-2) || r.name.slice(0, 2);
+  $('#who-n').textContent = nim(r.name);
+  $('#who-a').textContent = `${r.bank} ${fmtAcc(r.account_no)}`;
   step(2);
   if (r.first_time) firstWarn();
 };
 function firstWarn() {
   modal(`<div class="warn-ic">!</div><h2>이 계좌로 송금하시겠어요?</h2>
-    <div class="who-line">${esc(tx.target.name)}님이 맞나요?</div>
+    <div class="who-line">${esc(nim(tx.target.name))}이 맞나요?</div>
     <p>이 계좌로는 한 번도 이체한 적이 없어요.<br>받는 분의 이름과 계좌번호를 다시 확인해 주세요.</p>
-    <p style="font-size:20px;color:var(--ink)"><b>이룸은행 ${esc(fmtAcc(tx.target.account_no))}</b></p>
+    <p style="font-size:20px;color:var(--ink)"><b>${esc(tx.target.bank)} ${esc(fmtAcc(tx.target.account_no))}</b></p>
     <div class="guide" id="g-modal" hidden style="text-align:left"></div>
     <div class="btns"><button class="btn sec" id="w-back">다시 확인하기</button><button class="btn pri" id="w-go">확인하고 계속하기</button></div>`,
     (r, close) => {
@@ -835,7 +858,7 @@ function drawAmt() {
   const v = $('#amt-val'), a = Number(tx.amount);
   v.textContent = a ? `${won(a)}원` : '금액 입력';
   v.classList.toggle('ph', !a);
-  $('#amt-to').textContent = `${tx.target.name}님에게`;
+  $('#amt-to').textContent = `${nim(tx.target.name)}에게`;
   $('#e3').textContent = a > Number(me.balance) ? `잔액이 부족해요. 내 잔액은 ${won(me.balance)}원이에요.` : '';
 }
 makePad($('#pad3'), k => {
@@ -847,7 +870,7 @@ $('#next3').onclick = () => {
   if (!a) { $('#e3').textContent = '1원 이상 입력해 주세요.'; nudge('보낼 금액을 먼저 눌러 볼까요?'); return; }
   if (a > Number(me.balance)) { $('#e3').textContent = `잔액이 부족해요. 내 잔액은 ${won(me.balance)}원이에요.`; nudge('잔액보다 많아서 보낼 수 없어요. 금액을 줄여 볼까요?'); return; }
   tx.reqId = null;
-  const rows = [['보내는 사람', `${me.name}님`], ['받는 사람', `${tx.target.name}님`], ['받는 계좌번호', `이룸은행 ${fmtAcc(tx.target.account_no)}`],
+  const rows = [['보내는 사람', `${me.name}님`], ['받는 사람', nim(tx.target.name)], ['받는 계좌번호', `${tx.target.bank} ${fmtAcc(tx.target.account_no)}`],
     ['보낼 금액', `${won(a)}원`, 'hl'], ['보낸 후 남는 잔액', `${won(Number(me.balance) - a)}원`]];
   $('#sum4').innerHTML = rows.map(([k, v, c]) => `<div class="${c || ''}"><span>${k}</span><b>${esc(v)}</b></div>`).join('');
   step(4);
@@ -862,13 +885,13 @@ $('#next5').onclick = async () => {
   if (sending) return;
   if (tx.pin.length < 4) { $('#e5').textContent = '숫자 4개를 모두 눌러 주세요.'; nudge('비밀번호 숫자 4개를 먼저 눌러 주세요.'); return; }
   sending = true; busy(true, '돈을 보내는 중');
-  const r = await rpc('student_transfer', { p_token: token, p_request_id: tx.reqId, p_to_account: tx.target.account_no, p_amount: Number(tx.amount), p_pin: tx.pin });
+  const r = await rpc('student_transfer', { p_token: token, p_request_id: tx.reqId, p_to_account: tx.target.account_no, p_amount: Number(tx.amount), p_pin: tx.pin, p_bank: tx.bank });
   busy(false); sending = false;
   tx.pin = ''; dots($('#pin-dots'), 0); updateGuide();
   if (r && r.ok) {
     me.balance = r.balance_after; paint();
-    $('#done-s').textContent = `${r.to_name}님에게 ${won(r.amount)}원을 보냈어요.`;
-    $('#sum6').innerHTML = `<div><span>받는 사람</span><b>${esc(r.to_name)}님</b></div><div class="hl"><span>보낸 금액</span><b>${won(r.amount)}원</b></div><div><span>남은 잔액</span><b>${won(r.balance_after)}원</b></div>`;
+    $('#done-s').textContent = `${nim(r.to_name)}에게 ${won(r.amount)}원을 보냈어요.`;
+    $('#sum6').innerHTML = `<div><span>받는 사람</span><b>${esc(nim(r.to_name))}</b></div><div><span>받는 은행</span><b>${esc(r.to_bank || tx.bank)}</b></div><div class="hl"><span>보낸 금액</span><b>${won(r.amount)}원</b></div><div><span>남은 잔액</span><b>${won(r.balance_after)}원</b></div>`;
     step(6);
     refresh();
     return;

@@ -70,6 +70,10 @@ alter table public.students add column if not exists school text not null defaul
 alter table public.students alter column account_no drop not null;
 alter table public.students alter column pin_lookup drop not null;
 alter table public.students alter column pin_enc drop not null;
+-- 은행 선택(모의) · 선생님 계좌
+alter table public.students add column if not exists bank text not null default '이룸은행';
+alter table public.students add column if not exists is_teacher boolean not null default false;
+create unique index if not exists students_one_teacher on public.students ((true)) where is_teacher;
 -- 활성 계좌끼리 같은 PIN 금지
 create unique index if not exists students_active_pin_unique
   on public.students (pin_lookup) where is_active;
@@ -98,6 +102,7 @@ create table if not exists public.transfers (
   created_at timestamptz not null default now()
 );
 create index if not exists transfers_created on public.transfers (created_at desc);
+alter table public.transfers add column if not exists to_bank text not null default '이룸은행';
 
 -- 계좌별 거래내역(통장 내역)
 create table if not exists public.ledger (
@@ -227,6 +232,11 @@ begin
   return coalesce(split_part(h::json->>'x-forwarded-for', ',', 1), 'unknown');
 exception when others then return 'unknown';
 end $$;
+
+-- 이름 + '님' (이미 '선생님'으로 끝나면 그대로)
+create or replace function private.nim(p text) returns text
+language sql immutable set search_path = '' as
+$$ select case when p like '%선생님' then p else p || '님' end $$;
 
 create or replace function private.won(p bigint) returns text
 language sql immutable set search_path = '' as
@@ -436,7 +446,8 @@ begin
 end $$;
 
 -- 계좌번호 → 예금주 확인 (이름만 공개, PIN·잔액 등은 공개하지 않음)
-create or replace function public.student_lookup_account(p_token text, p_account_no text)
+drop function if exists public.student_lookup_account(text, text);
+create or replace function public.student_lookup_account(p_token text, p_account_no text, p_bank text default '이룸은행')
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   me public.students;
@@ -452,11 +463,14 @@ begin
   end if;
   select * into target from public.students where account_no = p_account_no;
   if not found then return private.err('NOT_FOUND'); end if;
+  if target.bank <> coalesce(nullif(p_bank, ''), '이룸은행') then return private.err('WRONG_BANK'); end if;
   if target.id = me.id then return private.err('SELF'); end if;
   if not target.is_active then return private.err('TARGET_INACTIVE'); end if;
   return jsonb_build_object(
     'ok', true,
     'name', target.name,
+    'display', private.nim(target.name),
+    'bank', target.bank,
     'account_no', target.account_no,
     'first_time', not exists (
       select 1 from public.transfer_pairs
@@ -465,8 +479,9 @@ begin
 end $$;
 
 -- 송금 (하나의 트랜잭션: 실패하면 아무것도 바뀌지 않음)
+drop function if exists public.student_transfer(text, uuid, text, bigint, text);
 create or replace function public.student_transfer(
-  p_token text, p_request_id uuid, p_to_account text, p_amount bigint, p_pin text)
+  p_token text, p_request_id uuid, p_to_account text, p_amount bigint, p_pin text, p_bank text default '이룸은행')
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   me public.students;
@@ -511,6 +526,7 @@ begin
   -- 2. 받는 계좌 확인
   select * into target from public.students where account_no = p_to_account;
   if not found then return private.err('NOT_FOUND'); end if;
+  if target.bank <> coalesce(nullif(p_bank, ''), '이룸은행') then return private.err('WRONG_BANK'); end if;
   if target.id = me.id then return private.err('SELF'); end if;
 
   -- 두 계좌를 항상 같은 순서로 잠금 (동시 송금 시 교착 방지)
@@ -546,9 +562,9 @@ begin
 
   -- 7. 거래내역 저장
   insert into public.transfers (request_id, from_student, to_student, from_name, to_name,
-         from_account, to_account, amount, from_balance_after, to_balance_after)
+         from_account, to_account, amount, from_balance_after, to_balance_after, to_bank)
   values (p_request_id, me.id, target.id, me.name, target.name,
-          me.account_no, target.account_no, p_amount, new_from, new_to)
+          me.account_no, target.account_no, p_amount, new_from, new_to, target.bank)
   returning id into t_id;
 
   insert into public.ledger (student_id, transfer_id, kind, counterpart, amount, balance_after)
@@ -560,15 +576,15 @@ begin
 
   -- 8. 알림 생성 (성공했을 때만)
   insert into public.student_notifications (student_id, kind, message, amount, transfer_id) values
-    (me.id, 'out', '[이룸은행 출금 알림] ' || target.name || '님에게 ' || private.won(p_amount) || '원을 송금했습니다.', p_amount, t_id),
-    (target.id, 'in', '[이룸은행 입금 알림] ' || me.name || '님으로부터 ' || private.won(p_amount) || '원이 입금되었습니다.', p_amount, t_id);
+    (me.id, 'out', '[이룸은행 출금 알림] ' || private.nim(target.name) || '에게 ' || private.won(p_amount) || '원을 송금했습니다.', p_amount, t_id),
+    (target.id, 'in', '[이룸은행 입금 알림] ' || private.nim(me.name) || '으로부터 ' || private.won(p_amount) || '원이 입금되었습니다.', p_amount, t_id);
 
   insert into public.teacher_notifications (kind, message, from_name, to_name, amount, transfer_id)
-  values ('in', '[이룸은행 입금 알림] ' || me.name || '님으로부터 ' || private.won(p_amount) || '원이 입금되었습니다.',
+  values ('in', '[이룸은행 입금 알림] ' || private.nim(me.name) || '으로부터 ' || private.won(p_amount) || '원이 입금되었습니다.',
           me.name, target.name, p_amount, t_id);
 
   return jsonb_build_object('ok', true, 'transfer_id', t_id,
-    'to_name', target.name, 'to_account', target.account_no,
+    'to_name', target.name, 'to_display', private.nim(target.name), 'to_bank', target.bank, 'to_account', target.account_no,
     'amount', p_amount, 'balance_after', new_from);
 exception
   when unique_violation then
@@ -629,18 +645,18 @@ begin
   if acc !~ '^[0-9]{4,14}$' then return private.err('ACCOUNT_FORMAT'); end if;
   -- 1) 같은 학교·이름 중 계좌번호가 맞는 학생
   select * into st from public.students
-   where school = p_school and replace(name, ' ', '') = nm and is_active and account_no = acc;
+   where school = p_school and replace(name, ' ', '') = nm and is_active and not is_teacher and account_no = acc;
   if found then
     if st.pin_lookup is not null then return private.err('ALREADY_SIGNED_UP'); end if;
     return jsonb_build_object('ok', true, 'id', st.id, 'name', st.name, 'new_account', false);
   end if;
   -- 2) 계좌번호가 아직 없는 학생 (학생이 입력한 번호로 계좌를 만듦)
   select count(*) into n_open from public.students
-   where school = p_school and replace(name, ' ', '') = nm and is_active and pin_lookup is null and account_no is null;
+   where school = p_school and replace(name, ' ', '') = nm and is_active and not is_teacher and pin_lookup is null and account_no is null;
   if n_open = 1 then
     if exists (select 1 from public.students where account_no = acc) then return private.err('ACCOUNT_TAKEN'); end if;
     select * into st from public.students
-     where school = p_school and replace(name, ' ', '') = nm and is_active and pin_lookup is null and account_no is null;
+     where school = p_school and replace(name, ' ', '') = nm and is_active and not is_teacher and not is_teacher and pin_lookup is null and account_no is null;
     return jsonb_build_object('ok', true, 'id', st.id, 'name', st.name, 'new_account', true);
   end if;
   if n_open > 1 then return private.err('NAME_AMBIGUOUS'); end if;
@@ -772,6 +788,7 @@ begin
              exists (select 1 from public.student_sessions ss where ss.student_id = s.id and ss.expires_at > now()
                        and ss.last_seen > now() - interval '2 minutes') as online
         from public.students s
+       where not s.is_teacher
     ) x), '[]'::jsonb);
 end $$;
 
@@ -900,6 +917,44 @@ begin
     added := added + 1;
   end loop;
   return jsonb_build_object('ok', true, 'added', added, 'errors', errs);
+end $$;
+
+-- 선생님 계좌 (로그인하지 않고 돈만 받음, 입금 알림은 교사용 앱으로)
+create or replace function public.admin_get_teacher_account()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return (select jsonb_build_object('id', s.id, 'name', s.name, 'bank', s.bank, 'account_no', s.account_no,
+            'balance', s.balance, 'is_active', s.is_active,
+            'recv_count', (select count(*) from public.transfers t where t.to_student = s.id),
+            'recv_total', (select coalesce(sum(amount), 0) from public.transfers t where t.to_student = s.id))
+            from public.students s where s.is_teacher);
+end $$;
+
+create or replace function public.admin_save_teacher_account(p_name text, p_bank text, p_account_no text, p_is_active boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  t public.students;
+  nm text := btrim(coalesce(p_name, ''));
+  acc text := regexp_replace(coalesce(p_account_no, ''), '[^0-9]', '', 'g');
+  bk text := coalesce(nullif(btrim(p_bank), ''), '이룸은행');
+begin
+  perform private.require_admin();
+  if nm = '' then return private.err('NAME_REQUIRED'); end if;
+  if acc !~ '^[0-9]{4,14}$' then return private.err('ACCOUNT_FORMAT'); end if;
+  if not (bk = any(array['이룸은행','NH농협','국민은행','기업은행','신한은행','우리은행','하나은행','카카오뱅크','토스뱅크','수협','신협','우체국'])) then return private.err('BANK_INVALID'); end if;
+  select * into t from public.students where is_teacher for update;
+  if exists (select 1 from public.students where account_no = acc and id is distinct from t.id) then
+    return private.err('ACCOUNT_DUPLICATE');
+  end if;
+  if not found then
+    insert into public.students (name, school, account_no, bank, is_teacher, level, is_active)
+    values (nm, '', acc, bk, true, 2, coalesce(p_is_active, true));
+  else
+    update public.students set name = nm, account_no = acc, bank = bk,
+           is_active = coalesce(p_is_active, true), updated_at = now() where id = t.id;
+  end if;
+  return jsonb_build_object('ok', true);
 end $$;
 
 -- 학교 관리
@@ -1038,8 +1093,8 @@ begin
   perform private.require_admin();
   select * into cfg from public.app_settings where id = 1;
   return jsonb_build_object(
-    'students', (select count(*) from public.students),
-    'active', (select count(*) from public.students where is_active),
+    'students', (select count(*) from public.students where not is_teacher),
+    'active', (select count(*) from public.students where is_active and not is_teacher),
     'online', (select count(distinct student_id) from public.student_sessions
                 where expires_at > now() and last_seen > now() - interval '2 minutes'),
     'today_count', (select count(*) from public.transfers where created_at >= today_start),

@@ -204,6 +204,8 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const won = n => Number(n || 0).toLocaleString('ko-KR');
+const nim = n => /선생님$/.test(String(n || '')) ? String(n) : `${n}님`;
+const BANKS = ['이룸은행', 'NH농협', '국민은행', '기업은행', '신한은행', '우리은행', '하나은행', '카카오뱅크', '토스뱅크', '수협', '신협', '우체국'];
 const fmtAcc = v => { const d = String(v || '').replace(/\D/g, ''); return [d.slice(0, 4), d.slice(4, 6), d.slice(6)].filter(Boolean).join('-'); };
 const dt = s => s ? new Date(s).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '-';
 const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -215,6 +217,7 @@ const ERR = {
   PIN_DUPLICATE: '다른 활성 계좌가 이미 쓰고 있는 PIN이에요. 다른 숫자를 정해 주세요.',
   ACCOUNT_DUPLICATE: '이미 있는 계좌번호예요.', DUPLICATE: '계좌번호나 PIN이 겹쳐요.', NOT_FOUND: '학생을 찾을 수 없어요.',
   SCHOOL_DUPLICATE: '이미 등록된 학교 이름이에요.',
+  BANK_INVALID: '은행을 골라 주세요.',
   NEED_SQL: '데이터베이스가 예전 버전이에요. Supabase SQL Editor에서 설치 SQL(setup.sql)을 다시 실행해 주세요.',
   NO_PIN_YET: '아직 회원가입을 하지 않아서 비밀번호가 없어요.',
   NETWORK: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.', NOT_ADMIN: '관리자 권한이 필요해요.', IDLE_INVALID: '자동 로그아웃 시간은 1~60분이에요.'
@@ -331,7 +334,7 @@ async function refreshDash() {
   drawFeed($('#d-feed'));
   const rows = Array.isArray(recent) ? recent : [];
   $('#d-recent').innerHTML = rows.length ? `<thead><tr><th>시간</th><th>보낸 사람</th><th>받은 사람</th><th class="num">금액</th></tr></thead><tbody>` +
-    rows.map(t => `<tr class="click" data-t="${esc(t.id)}"><td data-l="시간">${dt(t.created_at)}</td><td data-l="보낸 사람">${esc(t.from_name)}님</td><td data-l="받은 사람">${esc(t.to_name)}님</td><td class="num" data-l="금액"><b>${won(t.amount)}원</b></td></tr>`).join('') + '</tbody>'
+    rows.map(t => `<tr class="click" data-t="${esc(t.id)}"><td data-l="시간">${dt(t.created_at)}</td><td data-l="보낸 사람">${esc(nim(t.from_name))}</td><td data-l="받은 사람">${esc(nim(t.to_name))}</td><td class="num" data-l="금액"><b>${won(t.amount)}원</b></td></tr>`).join('') + '</tbody>'
     : '<tbody><tr><td class="empty">아직 거래가 없어요.</td></tr></tbody>';
   $('#d-recent').onclick = e => { const r = e.target.closest('tr[data-t]'); r && txDetail(r.dataset.t); };
 }
@@ -390,7 +393,7 @@ async function pull() {
 function badge() { const u = notis.filter(n => !n.is_read).length; $('#bell-bd').hidden = !u; $('#bell-bd').textContent = u > 99 ? '99+' : u; }
 function feedItem(n, isNew) {
   return `<button class="fi ${isNew ? 'new' : ''}" data-t="${esc(n.transfer_id || '')}"><img src="../assets/icon-192.png" alt=""><div><b>${esc(n.message)}</b>
-    <small>${esc(n.from_name)}님 → ${esc(n.to_name)}님 · ${dt(n.created_at)}</small></div></button>`;
+    <small>${esc(nim(n.from_name))} → ${esc(nim(n.to_name))} · ${dt(n.created_at)}</small></div></button>`;
 }
 function drawFeed(el, fresh) {
   el.innerHTML = notis.length ? notis.slice(0, 60).map(n => feedItem(n, fresh && fresh.has(n.id))).join('') : '<div class="empty">아직 알림이 없어요. 학생이 송금하면 여기에 바로 나타나요.</div>';
@@ -400,7 +403,7 @@ function toast(n) {
   beep();
   const t = document.createElement('button');
   t.className = 'toast';
-  t.innerHTML = `<img src="../assets/icon-192.png" alt=""><div><b>이룸은행 · 방금</b>${esc(n.message)}<br><small style="color:var(--muted)">받은 사람: ${esc(n.to_name)}님 · 눌러서 자세히 보기</small></div>`;
+  t.innerHTML = `<img src="../assets/icon-192.png" alt=""><div><b>이룸은행 · 방금</b>${esc(n.message)}<br><small style="color:var(--muted)">받은 사람: ${esc(nim(n.to_name))} · 눌러서 자세히 보기</small></div>`;
   t.onclick = () => { t.remove(); if (n.transfer_id) txDetail(n.transfer_id); };
   $('#toasts').prepend(t);
   setTimeout(() => t.remove(), 9000);
@@ -419,8 +422,8 @@ async function txDetail(id) {
   if (!t || t.ok === false) { info('거래 정보', '이 거래는 삭제되었거나 찾을 수 없어요.'); return; }
   modal(`<h3>거래 상세 정보</h3><dl class="dl">
     <dt>거래 시간</dt><dd>${new Date(t.created_at).toLocaleString('ko-KR')}</dd>
-    <dt>보낸 사람</dt><dd>${esc(t.from_name)}님 (${esc(fmtAcc(t.from_account))})</dd>
-    <dt>받은 사람</dt><dd>${esc(t.to_name)}님 (${esc(fmtAcc(t.to_account))})</dd>
+    <dt>보낸 사람</dt><dd>${esc(nim(t.from_name))} (이룸은행 ${esc(fmtAcc(t.from_account))})</dd>
+    <dt>받은 사람</dt><dd>${esc(nim(t.to_name))} (${esc(t.to_bank || '이룸은행')} ${esc(fmtAcc(t.to_account))})</dd>
     <dt>금액</dt><dd style="font-size:22px;color:var(--t2)">${won(t.amount)}원</dd>
     <dt>보낸 사람 잔액</dt><dd>${won(t.from_balance_after)}원</dd>
     <dt>받은 사람 잔액</dt><dd>${won(t.to_balance_after)}원</dd>
@@ -444,6 +447,7 @@ async function vStudents() {
     <div class="toolbar"><button class="btn pri" id="add">＋ 학생 추가</button><button class="btn sec" id="bulk">명단 한 번에 추가</button>
       <button class="btn sec" id="pin-all">${pins ? '비밀번호 가리기' : '비밀번호 보기'}</button><div class="sp"></div>
       <button class="btn sec sm" id="all1">전체 레벨 1</button><button class="btn sec sm" id="all2">전체 레벨 2</button></div>
+    <div class="sigbar" id="tacc"></div>
     <div class="box scroll"><table class="stack" id="st-table"></table></div>`;
   $('#sig-sw').onclick = async () => { await rpc('admin_set_signup', { p_open: !open }); vStudents(); };
   $('#sch-btn').onclick = schoolManager;
@@ -451,7 +455,36 @@ async function vStudents() {
   $('#bulk').onclick = bulkForm;
   $('#pin-all').onclick = togglePins;
   $('#all1').onclick = () => setAll(1); $('#all2').onclick = () => setAll(2);
-  await drawStudents();
+  await Promise.all([drawStudents(), drawTeacherAcc()]);
+}
+async function drawTeacherAcc() {
+  const t = await rpc('admin_get_teacher_account');
+  const el = $('#tacc'); if (!el) return;
+  if (!t || t.ok === false) {
+    el.innerHTML = `<b>선생님 계좌</b><span>아직 없어요. 만들면 학생들이 선생님에게 돈을 보내는 연습을 할 수 있어요. (입금 알림은 이 화면으로 와요)</span><button class="btn sm pri" id="tacc-btn">선생님 계좌 만들기</button>`;
+  } else {
+    el.innerHTML = `<b>선생님 계좌 ${t.is_active ? '' : '(사용 안 함)'}</b><span><b>${esc(nim(t.name))}</b> · ${esc(t.bank)} ${esc(fmtAcc(t.account_no))} · 잔액 ${won(t.balance)}원 · 받은 송금 ${t.recv_count}건 (${won(t.recv_total)}원)</span><button class="btn sm sec" id="tacc-btn">설정</button>`;
+  }
+  $('#tacc-btn').onclick = () => teacherAccForm(t && t.ok !== false ? t : null);
+}
+function teacherAccForm(t) {
+  modal(`<h3>선생님 계좌 ${t ? '설정' : '만들기'}</h3>
+    <p style="margin:0;color:var(--sub);font-size:14px">학생이 이 계좌로 돈을 보내면 교사용 앱에 입금 알림이 와요. 로그인은 하지 않는 계좌예요.<br>다른 은행(예: NH농협)으로 정하면 학생이 은행을 바르게 고르는 연습도 할 수 있어요.</p>
+    <div class="fg">
+      <label>받는 사람 이름 (학생 화면에 보여요)<input id="ta-name" maxlength="30" value="${esc(t ? t.name : '선생님')}" placeholder="예: 김이룸 선생님"></label>
+      <label>은행<select id="ta-bank">${BANKS.map(b => `<option ${t && t.bank === b ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
+      <label class="full">계좌번호 (숫자 4~14자리)<input id="ta-acc" inputmode="numeric" maxlength="17" value="${esc(t ? fmtAcc(t.account_no) : genAccount())}"></label>
+      <label class="chk full"><input type="checkbox" id="ta-act" ${!t || t.is_active ? 'checked' : ''}> 사용하기 (끄면 학생이 이 계좌로 보낼 수 없어요)</label>
+    </div>
+    <div class="merr" id="ta-err"></div>
+    <div class="ft"><button class="btn sec" id="ta-x">취소</button><button class="btn pri" id="ta-ok">저장</button></div>`, (m, close) => {
+    m.querySelector('#ta-x').onclick = close;
+    m.querySelector('#ta-ok').onclick = async () => {
+      const r = await rpc('admin_save_teacher_account', { p_name: m.querySelector('#ta-name').value, p_bank: m.querySelector('#ta-bank').value, p_account_no: m.querySelector('#ta-acc').value, p_is_active: m.querySelector('#ta-act').checked });
+      if (isErr(r)) { m.querySelector('#ta-err').textContent = emsg(r && r.code); return; }
+      close(); drawTeacherAcc();
+    };
+  });
 }
 async function togglePins() {
   clearTimeout(pinTimer);
@@ -713,8 +746,8 @@ async function runLedger() {
   t.innerHTML = rows.length ? `<thead><tr><th>거래 시간</th><th>학생</th><th>구분</th><th>상대방</th><th class="num">금액</th><th class="num">거래 후 잔액</th><th>메모</th></tr></thead><tbody>` +
     rows.map(x => {
       const sign = x.kind === 'in' ? '+' : x.kind === 'out' ? '-' : (x.amount >= 0 ? '+' : '-');
-      return `<tr class="${x.transfer_id ? 'click' : ''}" data-t="${esc(x.transfer_id || '')}"><td data-l="거래 시간">${dt(x.created_at)}</td><td data-l="학생"><b>${esc(x.student_name)}</b>님</td>
-      <td data-l="구분"><span class="tg ${x.kind}">${KIND[x.kind]}</span></td><td data-l="상대방">${x.kind === 'in' || x.kind === 'out' ? esc(x.counterpart) + '님' : esc(x.counterpart || '')}</td>
+      return `<tr class="${x.transfer_id ? 'click' : ''}" data-t="${esc(x.transfer_id || '')}"><td data-l="거래 시간">${dt(x.created_at)}</td><td data-l="학생"><b>${esc(nim(x.student_name))}</b></td>
+      <td data-l="구분"><span class="tg ${x.kind}">${KIND[x.kind]}</span></td><td data-l="상대방">${x.kind === 'in' || x.kind === 'out' ? esc(nim(x.counterpart)) : esc(x.counterpart || '')}</td>
       <td class="num amt ${x.kind}" data-l="금액"><b>${sign}${won(Math.abs(x.amount))}원</b></td><td class="num" data-l="거래 후 잔액">${won(x.balance_after)}원</td><td data-l="메모">${esc(x.memo || '')}</td></tr>`;
     }).join('') + '</tbody>' : '<tbody><tr><td class="empty">조건에 맞는 거래가 없어요.</td></tr></tbody>';
   t.onclick = e => { const tr = e.target.closest('tr[data-t]'); if (tr && tr.dataset.t) txDetail(tr.dataset.t); };

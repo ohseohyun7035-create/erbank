@@ -862,7 +862,7 @@ async function runLedger() {
     rows.map(x => {
       const sign = x.kind === 'in' ? '+' : x.kind === 'out' ? '-' : (x.amount >= 0 ? '+' : '-');
       return `<tr class="${x.transfer_id ? 'click' : ''}" data-t="${esc(x.transfer_id || '')}"><td data-l="거래 시간">${dt(x.created_at)}</td><td data-l="학생"><b>${esc(nim(x.student_name))}</b></td>
-      <td data-l="구분"><span class="tg ${x.kind}">${KIND[x.kind]}</span></td><td data-l="상대방">${x.kind === 'in' || x.kind === 'out' ? esc(nim(x.counterpart)) : esc(x.counterpart || '')}</td>
+      <td data-l="구분"><span class="tg ${x.kind}">${KIND[x.kind]}</span></td><td data-l="상대방">${x.kind === 'in' || x.kind === 'out' ? esc(nim(x.counterpart)) + (x.memo ? ` <small style="color:var(--sub)">(표시: ${esc(x.memo)})</small>` : '') : esc(x.counterpart || '')}</td>
       <td class="num amt ${x.kind}" data-l="금액"><b>${sign}${won(Math.abs(x.amount))}원</b></td><td class="num" data-l="거래 후 잔액">${won(x.balance_after)}원</td><td data-l="메모">${esc(x.memo || '')}</td></tr>`;
     }).join('') + '</tbody>' : '<tbody><tr><td class="empty">조건에 맞는 거래가 없어요.</td></tr></tbody>';
   t.onclick = e => { const tr = e.target.closest('tr[data-t]'); if (tr && tr.dataset.t) txDetail(tr.dataset.t); };

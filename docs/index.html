@@ -132,6 +132,22 @@ html,body{touch-action:pan-y}
 .sum span{color:var(--sub)}
 .sum b{text-align:right}
 .sum .hl b{color:var(--t2);font-size:28px}
+/* 보낼게요 단계: 통장 표시 문구 (선택) */
+#q4 b{color:var(--t2)}
+.memo{background:#fff;border-radius:20px;border:2px solid var(--line);padding:4px 20px}
+.memo .mrow{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #edf3f1}
+.memo .mrow:last-child{border:0}
+.memo .mrow span{flex:none;width:clamp(130px,30%,190px);color:var(--sub);font-weight:700;font-size:clamp(16px,2vh,20px)}
+.memo input{flex:1;min-width:0;border:0;border-bottom:2px solid var(--line);font:inherit;font-size:clamp(19px,2.4vh,24px);font-weight:700;padding:8px 2px;background:transparent;color:var(--ink);border-radius:0;outline:none}
+.memo input:focus{border-bottom-color:var(--t2)}
+.memo input::placeholder{color:#b7c6c2;font-weight:600}
+#s-tx #st4 .sum div{padding:clamp(8px,1.4vh,16px) 0;font-size:clamp(17px,2.2vh,22px)}
+#s-tx #st4 .sum .hl b{font-size:clamp(22px,2.8vh,28px)}
+/* 비밀번호 단계: 가운데로, 키패드 세로로 늘림 */
+#s-tx #st5{flex:1;padding-bottom:clamp(16px,2.2vh,26px)!important}
+#s-tx #st5 .st5-sp{flex:.35}
+#s-tx #st5 .pad{flex:1;min-height:0;grid-auto-rows:1fr;max-height:clamp(320px,56vh,700px)}
+#s-tx #st5 .pad button{height:auto;min-height:clamp(46px,6.6vh,84px)}
 .grow{flex:1}
 .done-ic{width:130px;height:130px;border-radius:50%;margin:10px auto 0;background:linear-gradient(135deg,var(--g),var(--t));display:grid;place-items:center;box-shadow:0 12px 30px rgba(16,185,129,.35);animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
 .done-ic svg{width:70px;height:70px}
@@ -368,7 +384,11 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
 
     <!-- STEP 4 -->
     <div class="scr" id="st4" style="padding:0" hidden>
-      <div class="q"><small>보내기 전에 꼭 확인해요</small>이대로 보낼까요?</div>
+      <div class="q" id="q4"></div>
+      <div class="memo">
+        <label class="mrow"><span>받는 분 통장에 표시</span><input id="memo-to" maxlength="20" autocomplete="off" enterkeyhint="done"></label>
+        <label class="mrow"><span>내 통장에 표시</span><input id="memo-from" maxlength="20" autocomplete="off" enterkeyhint="done"></label>
+      </div>
       <div class="sum" id="sum4"></div>
       <div class="grow"></div>
       <button class="btn pri" id="next4">보내기</button>
@@ -376,7 +396,8 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
 
     <!-- STEP 5 -->
     <div class="scr" id="st5" style="padding:0" hidden>
-      <div class="q"><small>마지막 단계예요</small>비밀번호 4자리를 눌러 주세요</div>
+      <div class="grow st5-sp"></div>
+      <div class="q">비밀번호 4자리를 눌러 주세요</div>
       <div class="dots" id="pin-dots"><i></i><i></i><i></i><i></i></div>
       <div class="err" id="e5" role="alert"></div>
       <div class="pad" id="pad5"></div>
@@ -847,7 +868,7 @@ async function openHistory() {
     const k = x.kind === 'in' ? 'in' : x.kind === 'out' ? 'out' : 'adj';
     const label = { in: '입금', out: '출금', adj: x.kind === 'open' ? '개설' : '조정' }[k];
     const sign = k === 'in' ? '+' : k === 'out' ? '-' : (x.kind === 'open' || x.amount >= 0 ? '+' : '-');
-    const who = x.kind === 'open' ? '통장 만들기' : x.kind === 'adjust' ? (x.memo || '선생님 조정') : nim(x.counterpart);
+    const who = x.kind === 'open' ? '통장 만들기' : x.kind === 'adjust' ? (x.memo || '선생님 조정') : (x.memo || nim(x.counterpart));
     html += `<div class="it"><div class="tag ${k}">${label}</div>
       <div><div class="who2">${esc(who)}</div><div class="tm">${d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</div></div>
       <div class="am ${k}">${sign}${won(Math.abs(x.amount))}원<span class="ba">잔액 ${won(x.balance_after)}원</span></div></div>`;
@@ -956,8 +977,12 @@ $('#next3').onclick = () => {
   if (!a) { $('#e3').textContent = '1원 이상 입력해 주세요.'; nudge('보낼 금액을 먼저 눌러 볼까요?'); return; }
   if (a > Number(me.balance)) { $('#e3').textContent = '잔액이 부족합니다.'; nudge(); return; }
   tx.reqId = null;
-  const rows = [['보내는 사람', `${me.name}님`], ['받는 사람', nim(tx.target.name)], ['받는 계좌번호', `${tx.target.bank} ${fmtAcc(tx.target.account_no)}`],
-    ['보낼 금액', `${won(a)}원`, 'hl'], ['보낸 후 남는 잔액', `${won(Number(me.balance) - a)}원`]];
+  const rows = [['받는 계좌번호', `${tx.target.bank} ${fmtAcc(tx.target.account_no)}`],
+    ['보낸 후 남는 잔액', `${won(Number(me.balance) - a)}원`]];
+  $('#q4').innerHTML = `<b>${esc(nim(tx.target.name))}</b>에게<br><b>${won(a)}원</b>을 보낼게요`;
+  // 받는 분 통장: 기본은 내 이름 / 내 통장: 회색 글자로 받는 분 이름 (안 쓰면 받는 분 이름으로 남음)
+  $('#memo-to').value = me.name;
+  $('#memo-from').value = ''; $('#memo-from').placeholder = tx.target.name;
   $('#sum4').innerHTML = rows.map(([k, v, c]) => `<div class="${c || ''}"><span>${k}</span><b>${esc(v)}</b></div>`).join('');
   step(4);
 };
@@ -971,7 +996,7 @@ $('#next5').onclick = async () => {
   if (sending) return;
   if (tx.pin.length < 4) { $('#e5').textContent = '숫자 4개를 모두 눌러 주세요.'; nudge('비밀번호 숫자 4개를 먼저 눌러 주세요.'); return; }
   sending = true; busy(true, '돈을 보내는 중');
-  const r = await rpc('student_transfer', { p_token: token, p_request_id: tx.reqId, p_to_account: tx.target.account_no, p_amount: Number(tx.amount), p_pin: tx.pin, p_bank: tx.bank });
+  const r = await rpc('student_transfer', { p_token: token, p_request_id: tx.reqId, p_to_account: tx.target.account_no, p_amount: Number(tx.amount), p_pin: tx.pin, p_bank: tx.bank, p_to_memo: $('#memo-to').value.trim() || null, p_from_memo: $('#memo-from').value.trim() || null });
   busy(false); sending = false;
   tx.pin = ''; dots($('#pin-dots'), 0); updateGuide();
   if (r && r.ok) {

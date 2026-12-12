@@ -103,6 +103,9 @@ create table if not exists public.transfers (
 );
 create index if not exists transfers_created on public.transfers (created_at desc);
 alter table public.transfers add column if not exists to_bank text not null default '이룸은행';
+-- 받는 통장 / 내 통장에 표시할 문구 (쓰지 않으면 비어 있음)
+alter table public.transfers add column if not exists to_memo text;
+alter table public.transfers add column if not exists from_memo text;
 
 -- 계좌별 거래내역(통장 내역)
 create table if not exists public.ledger (
@@ -487,8 +490,10 @@ end $$;
 
 -- 송금 (하나의 트랜잭션: 실패하면 아무것도 바뀌지 않음)
 drop function if exists public.student_transfer(text, uuid, text, bigint, text);
+drop function if exists public.student_transfer(text, uuid, text, bigint, text, text);
 create or replace function public.student_transfer(
-  p_token text, p_request_id uuid, p_to_account text, p_amount bigint, p_pin text, p_bank text default '이룸은행')
+  p_token text, p_request_id uuid, p_to_account text, p_amount bigint, p_pin text, p_bank text default '이룸은행',
+  p_to_memo text default null, p_from_memo text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   me public.students;
@@ -498,6 +503,8 @@ declare
   t_id uuid;
   a_id uuid; b_id uuid;
   new_from bigint; new_to bigint;
+  v_to_memo text := nullif(btrim(left(coalesce(p_to_memo, ''), 20)), '');
+  v_from_memo text := nullif(btrim(left(coalesce(p_from_memo, ''), 20)), '');
 begin
   begin
     me := private.session_student(p_token);
@@ -569,14 +576,15 @@ begin
 
   -- 7. 거래내역 저장
   insert into public.transfers (request_id, from_student, to_student, from_name, to_name,
-         from_account, to_account, amount, from_balance_after, to_balance_after, to_bank)
+         from_account, to_account, amount, from_balance_after, to_balance_after, to_bank, to_memo, from_memo)
   values (p_request_id, me.id, target.id, me.name, target.name,
-          me.account_no, target.account_no, p_amount, new_from, new_to, target.bank)
+          me.account_no, target.account_no, p_amount, new_from, new_to, target.bank, v_to_memo, v_from_memo)
   returning id into t_id;
 
-  insert into public.ledger (student_id, transfer_id, kind, counterpart, amount, balance_after)
-  values (me.id, t_id, 'out', target.name, p_amount, new_from),
-         (target.id, t_id, 'in', me.name, p_amount, new_to);
+  -- 통장에 보이는 문구: 적었으면 그 문구, 안 적었으면 상대방 이름 (memo 가 비어 있으면 이름으로 표시)
+  insert into public.ledger (student_id, transfer_id, kind, counterpart, amount, balance_after, memo)
+  values (me.id, t_id, 'out', target.name, p_amount, new_from, nullif(v_from_memo, target.name)),
+         (target.id, t_id, 'in', me.name, p_amount, new_to, nullif(v_to_memo, me.name));
 
   insert into public.transfer_pairs (from_student, to_student)
   values (me.id, target.id) on conflict do nothing;
@@ -1352,8 +1360,9 @@ begin
   end if;
   return jsonb_build_object('ok', true,
     'vapid_public', cfg.vapid_public, 'vapid_private', cfg.vapid_private, 'subject', cfg.subject,
-    'title', '이룸은행',
-    'body', coalesce(n.message, '[이룸은행] 휴대폰 알림이 잘 연결되었어요. 학생이 송금하면 이렇게 알려 드려요.'),
+    -- 아이폰은 제목 아래에 'from 앱 이름' 줄을 항상 붙이므로, 제목·본문에서 '이룸은행'을 반복하지 않음
+    'title', case when n.id is null then '알림 연결 완료' when n.kind = 'in' then '입금 알림' else '알림' end,
+    'body', coalesce(regexp_replace(n.message, '^\[[^]]*\]\s*', ''), '휴대폰 알림이 잘 연결되었어요. 학생이 송금하면 이렇게 알려 드려요.'),
     'tag', 'erbank-' || coalesce(p_notification_id::text, 'test-' || extract(epoch from now())::bigint::text),
     'subs', coalesce((select jsonb_agg(jsonb_build_object('endpoint', endpoint, 'p256dh', p256dh, 'auth', auth))
                         from public.push_subscriptions), '[]'::jsonb));

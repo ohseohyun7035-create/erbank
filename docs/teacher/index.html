@@ -830,13 +830,21 @@ async function vLedger() {
       <label>구분<select id="f-kind"><option value="">전체</option><option value="in">입금</option><option value="out">출금</option><option value="adjust">선생님 조정</option><option value="open">계좌 개설</option></select></label>
       <label>최소 금액<input id="f-min" inputmode="numeric" placeholder="원"></label>
       <label>최대 금액<input id="f-max" inputmode="numeric" placeholder="원"></label>
-      <div style="display:flex;gap:8px"><button class="btn pri" id="f-go">검색</button><button class="btn sec" id="f-today">오늘</button><button class="btn sec" id="f-clear">초기화</button></div>
+      <div style="display:flex;gap:8px"><button class="btn pri" id="f-go">검색</button><button class="btn sec" id="f-today">오늘</button><button class="btn sec" id="f-clear">전체 보기</button><button class="btn red" id="f-reset">거래내역 초기화</button></div>
     </div>
     <div id="l-sum" style="color:var(--sub);margin-bottom:8px"></div>
     <div class="scroll"><table class="stack" id="l-table"></table></div></div>`;
   $('#f-go').onclick = runLedger;
   $('#f-today').onclick = () => { $('#f-from').value = $('#f-to').value = localDate(); runLedger(); };
   $('#f-clear').onclick = () => { $$('.filters input, .filters select').forEach(i => i.value = ''); runLedger(); };
+  $('#f-reset').onclick = async () => {
+    if (!await confirmBox({ title: '거래내역을 초기화할까요?', text: '"계좌 개설" 기록만 남고, 입금·출금·선생님 조정 기록과 활동 통계가 모두 지워져요. 되돌릴 수 없어요.<br>학생들 잔액은 바뀌지 않아요.', ok: '초기화하기', danger: true })) return;
+    const r = await rpc('admin_reset', { p_balances: false, p_transactions: true, p_first_warnings: false, p_notifications: false });
+    if (isErr(r)) { info('초기화하지 못했어요', esc(emsg(r && r.code))); return; }
+    $$('.filters input, .filters select').forEach(i => i.value = '');
+    await runLedger();
+    info('초기화했어요', '거래내역에 "계좌 개설" 기록만 남았어요.');
+  };
   $$('.filters select').forEach(s => s.onchange = runLedger);
   await runLedger();
 }

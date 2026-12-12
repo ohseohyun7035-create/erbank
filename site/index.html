@@ -174,6 +174,10 @@ html,body{touch-action:pan-y}
 .sresults .sch-ic{width:52px;height:52px;border-radius:14px;background:var(--mint);display:grid;place-items:center;flex:none}
 .sresults b{display:block;font-size:25px}
 .sresults small{display:block;font-size:18px;color:var(--sub);font-weight:500}
+.lvl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.lvl button{min-height:68px;border-radius:18px;background:#fff;border:3px solid var(--line);font-size:24px;font-weight:900;color:var(--sub)}
+.lvl button.on{background:var(--t);border-color:var(--t);color:#fff}
+.more{font-size:17px;color:var(--sub);text-align:center;padding:4px}
 .chosen{background:#e6f7f5;border:2px solid #b5e3dc;border-radius:16px;padding:10px 16px;font-size:19px;color:var(--t2);font-weight:700;text-align:center}
 .link-btn{font-size:21px;font-weight:800;color:var(--t2);text-decoration:underline;min-height:56px;padding:0 10px}
 /* 팝업 */
@@ -343,7 +347,8 @@ html,body{touch-action:pan-y}
     <div class="steps" id="su-steps"><i></i><i></i><i></i><i></i><i></i></div>
     <div class="scr" id="su1" style="padding:0">
       <div class="q"><small>1단계</small>우리 학교를 찾아 주세요</div>
-      <input class="sinput" id="su-q" type="search" placeholder="학교 이름을 써 보세요 (예: 한가람)" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+      <div class="lvl" id="su-lvl"><button data-l="초" class="on">초등학교</button><button data-l="중">중학교</button><button data-l="고">고등학교</button></div>
+      <input class="sinput" id="su-q" type="text" aria-label="학교 이름" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
       <div class="sresults" id="su-schools"></div>
       <div class="err" id="su1-err" role="alert"></div>
     </div>
@@ -414,6 +419,7 @@ html,body{touch-action:pan-y}
 <div class="busy" id="busy" hidden><div><div class="spin"></div><span id="busy-t">잠시만 기다려 주세요</span></div></div>
 
 <script src="config.js"></script>
+<script src="school-search.js"></script>
 <script src="vendor/supabase.js"></script>
 <script>
 {
@@ -874,25 +880,36 @@ $('#go-signup').onclick = async () => {
   busy(false);
   if (!r || !r.ok) { $('#login-err').textContent = msg(r && r.code); return; }
   Object.assign(su, { school: null, name: '', acc: '', pin: '', pin2: '' });
+  schExtra = r.schools || [];
+  SchoolSearch.load(schLevel, '');
   $('#su-q').value = ''; $('#su-name').value = ''; $('#su-schools').innerHTML = '';
   show('s-signup'); suStep(1);
   setTimeout(() => $('#su-q').focus(), 50);
 };
-// 1단계: 학교 검색
-let schT = null, schSeq = 0, schItems = [];
-$('#su-q').addEventListener('input', () => { clearTimeout(schT); schT = setTimeout(searchSchools, 250); });
-$('#su-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); searchSchools(); } });
-async function searchSchools() {
-  const q = $('#su-q').value.trim(), seq = ++schSeq;
+// 1단계: 학교 검색 (글자 하나 쓸 때마다 바로)
+let schLevel = '초', schItems = [], schExtra = [], schSeq = 0;
+function runSchoolSearch() {
+  const q = $('#su-q').value, seq = ++schSeq;
   $('#su1-err').textContent = '';
-  if (!q) { $('#su-schools').innerHTML = ''; return; }
-  const r = await rpc('student_search_schools', { p_q: q });
-  if (seq !== schSeq) return;
-  if (!r || !r.ok) { $('#su1-err').textContent = msg(r && r.code); return; }
-  schItems = r.items;
-  $('#su-schools').innerHTML = schItems.length ? schItems.map((x, i) => `<button data-i="${i}">${SCH_IC}<span><b>${esc(x.name)}</b><small>${esc(x.address || '')}</small></span></button>`).join('')
-    : '<div class="empty" style="padding:16px">찾는 학교가 없어요. 학교 이름을 다시 써 보세요.</div>';
+  if (!q.trim()) { $('#su-schools').innerHTML = ''; return; }
+  SchoolSearch.search(schLevel, q, schExtra, '', 80).then(r => {
+    if (seq !== schSeq) return;
+    schItems = r.items;
+    $('#su-schools').innerHTML = schItems.length
+      ? schItems.map((x, i) => `<button data-i="${i}">${SCH_IC}<span><b>${esc(x.name)}</b><small>${esc(x.address || '')}</small></span></button>`).join('')
+        + (r.total > schItems.length ? `<div class="more">학교가 ${r.total}곳 있어요. 글자를 더 써 보세요.</div>` : '')
+      : '<div class="empty" style="padding:16px">찾는 학교가 없어요. 학교 이름을 다시 써 보세요.</div>';
+  });
 }
+['input', 'compositionupdate', 'compositionend', 'keyup'].forEach(ev => $('#su-q').addEventListener(ev, () => setTimeout(runSchoolSearch, 0)));
+$('#su-q').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+$('#su-lvl').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  schLevel = b.dataset.l;
+  $$('#su-lvl button').forEach(x => x.classList.toggle('on', x === b));
+  SchoolSearch.load(schLevel, '');
+  runSchoolSearch();
+};
 $('#su-schools').onclick = e => { const b = e.target.closest('button'); if (!b) return; su.school = schItems[b.dataset.i]; $('#su-q').blur(); suStep(2); };
 // 2단계: 이름 입력
 function nameNext() {

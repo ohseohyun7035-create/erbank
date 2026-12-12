@@ -596,7 +596,9 @@ declare cfg public.app_settings;
 begin
   select * into cfg from public.app_settings where id = 1;
   if not cfg.signup_open then return private.err('SIGNUP_CLOSED'); end if;
-  return jsonb_build_object('ok', true);
+  -- 선생님이 등록한 학교(이름·주소)도 함께 검색되도록 돌려줌
+  return jsonb_build_object('ok', true, 'schools', coalesce((
+    select jsonb_agg(jsonb_build_object('name', name, 'address', address) order by name) from public.schools), '[]'::jsonb));
 end $$;
 
 -- 학교 검색 (이름 일부로)

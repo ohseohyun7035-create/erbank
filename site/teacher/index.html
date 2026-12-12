@@ -196,6 +196,7 @@ tr.click:hover td{background:#f6fbfa}
 <div id="modal-root"></div>
 
 <script src="../config.js"></script>
+<script src="../school-search.js"></script>
 <script src="../vendor/supabase.js"></script>
 <script>
 {
@@ -468,12 +469,32 @@ function schoolManager() {
     <td data-l="관리"><div class="acts"><button class="btn sm sec" data-a="e">수정</button><button class="btn sm red" data-a="d">삭제</button></div></td></tr>`;
   modal(`<h3>학교 관리</h3><p style="margin:0;color:var(--sub);font-size:14px">학생이 회원가입할 때 학교 이름을 검색하면 이름과 주소가 함께 보여요.</p>
     <div class="scroll"><table class="stack"><tbody id="sc-list">${schools.map(row).join('') || '<tr><td class="empty">등록된 학교가 없어요.</td></tr>'}</tbody></table></div>
+    <div style="display:grid;grid-template-columns:120px 1fr;gap:8px">
+      <select id="sc-lv"><option value="초">초등학교</option><option value="중">중학교</option><option value="고">고등학교</option></select>
+      <input id="sc-q" placeholder="전국 학교에서 찾기 (예: 한가람, ㅎㄱㄹ)" autocomplete="off">
+    </div>
+    <div id="sc-res" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto"></div>
     <input type="hidden" id="sc-id">
     <div class="fg"><label>학교 이름<input id="sc-name" maxlength="40" placeholder="예: 한가람초등학교"></label>
     <label>주소<input id="sc-addr" maxlength="80" placeholder="예: 서울특별시 강서구 ○○로 00"></label></div>
     <div class="merr" id="sc-err"></div>
     <div class="ft"><button class="btn sec" id="sc-x">닫기</button><button class="btn pri" id="sc-ok">학교 추가</button></div>`, (m, close) => {
     m.querySelector('#sc-x').onclick = () => { close(); vStudents(); };
+    let found = [];
+    const find = async () => {
+      const r = await SchoolSearch.search(m.querySelector('#sc-lv').value, m.querySelector('#sc-q').value, [], '../', 30);
+      found = r.items;
+      m.querySelector('#sc-res').innerHTML = found.map((x, i) => `<button class="fi" data-i="${i}" type="button"><div><b>${esc(x.name)}</b><small>${esc(x.address)}</small></div></button>`).join('')
+        + (m.querySelector('#sc-q').value.trim() && !found.length ? '<div style="color:var(--muted);font-size:14px">전국 학교 목록에서 찾지 못했어요. 아래에 직접 적어도 돼요.</div>' : '');
+    };
+    ['input', 'compositionupdate', 'compositionend'].forEach(ev => m.querySelector('#sc-q').addEventListener(ev, () => setTimeout(find, 0)));
+    m.querySelector('#sc-lv').onchange = find;
+    m.querySelector('#sc-res').onclick = e => {
+      const b = e.target.closest('[data-i]'); if (!b) return;
+      const x = found[b.dataset.i];
+      m.querySelector('#sc-id').value = ''; m.querySelector('#sc-name').value = x.name; m.querySelector('#sc-addr').value = x.address;
+      m.querySelector('#sc-ok').textContent = '학교 추가';
+    };
     m.querySelector('#sc-list').onclick = async e => {
       const b = e.target.closest('[data-a]'); if (!b) return;
       const x = schools.find(y => String(y.id) === b.closest('tr').dataset.id);

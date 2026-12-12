@@ -178,6 +178,8 @@ do $$ begin
     execute 'revoke all on all tables in schema public from anon, authenticated';
     execute 'revoke all on all sequences in schema public from anon, authenticated';
     execute 'grant select on public.teacher_notifications to authenticated';
+    -- 새 프로젝트에서 'Grant API access' 옵션을 꺼 두어도 함수 호출이 되도록
+    execute 'grant usage on schema public to anon, authenticated';
   end if;
 end $$;
 

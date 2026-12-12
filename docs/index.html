@@ -210,6 +210,8 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
 .sresults b{display:block;font-size:25px}
 .sresults small{display:block;font-size:18px;color:var(--sub);font-weight:500}
 .bankrow{width:100%;display:flex;align-items:center;gap:12px;background:#fff;border:3px solid var(--line);border-radius:20px;padding:10px 18px;font-size:24px;font-weight:900;text-align:left}
+.bankrow .ph{color:#a9b8b4;font-weight:700}
+.bankrow #bank-ic:empty{display:none}
 .bankrow .chev{margin-left:auto;width:26px;height:26px}
 .bankrow img,.bankrow i,.banks img,.banks i{width:40px;height:40px;border-radius:12px;flex:none;display:grid;place-items:center;background:#eef3f2}
 .bankrow i svg,.banks i svg{width:26px;height:26px}
@@ -322,7 +324,7 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
     <div class="scr" id="st1" style="padding:0">
       <div class="from"><img src="assets/icon-192.png" alt=""><div><b>내 통장 <span style="color:var(--sub);font-weight:600" class="my-acc"></span></b><span class="my-bal"></span></div></div>
       <div class="q">누구에게 보낼까요?</div>
-      <button class="bankrow" id="bank-btn"><span id="bank-ic"></span><span id="bank-nm">이룸은행</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="#5b6b74" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button class="bankrow" id="bank-btn"><span id="bank-ic"></span><span id="bank-nm" class="ph">은행 선택</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="#5b6b74" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
       <div class="field"><div class="lb">받는 사람 계좌번호</div><div class="val ph" id="acct-val">계좌번호 입력</div></div>
       <div class="err" id="e1" role="alert"></div>
       <div class="pad" id="pad1"></div>
@@ -648,7 +650,8 @@ function updateGuide() {
         if (tx.acct.length < ga.length) { neon([$(`#pad1 [data-k="${ga[tx.acct.length]}"]`)]); break; }
         neon([$('#next1')]); break;
       }
-      if (!tx.acct) { setGuide(g, '받는 사람의 은행을 확인하고, 계좌번호를 숫자 버튼으로 눌러 볼까요?'); neon([$('#acct-val').parentElement]); }
+      if (!tx.bank) { setGuide(g, '먼저 받는 사람의 은행을 골라 볼까요?'); neon([$('#bank-btn')]); }
+      else if (!tx.acct) { setGuide(g, '계좌번호를 숫자 버튼으로 눌러 볼까요?'); neon([$('#acct-val').parentElement]); }
       else { setGuide(g, '계좌번호를 다 눌렀으면 "다음" 버튼을 눌러 주세요.'); neon([$('#next1')]); }
       break;
     }
@@ -830,8 +833,12 @@ $('#m-send').onclick = startTx;
 $('#c-send').onclick = startTx;
 
 /* ---------- 계좌이체 ---------- */
-const tx = { step: 1, bank: '이룸은행', acct: '', target: null, amount: '', pin: '', reqId: null, warned: false };
-function drawBank() { $('#bank-ic').innerHTML = bankIcon(tx.bank); $('#bank-nm').textContent = tx.bank; }
+const tx = { step: 1, bank: '', acct: '', target: null, amount: '', pin: '', reqId: null, warned: false };
+function drawBank() {
+  $('#bank-ic').innerHTML = tx.bank ? bankIcon(tx.bank) : '';
+  $('#bank-nm').textContent = tx.bank || '은행 선택';
+  $('#bank-nm').classList.toggle('ph', !tx.bank);
+}
 $('#bank-btn').onclick = () => {
   modal(`<h2>은행을 골라 주세요</h2><div class="banks">${BANKS.map(b => `<button data-b="${esc(b)}" class="${b === tx.bank ? 'on' : ''}">${bankIcon(b)}${esc(b)}</button>`).join('')}</div>
     <button class="btn sec" id="bk-x">닫기</button>`, (m, close) => {
@@ -842,7 +849,7 @@ $('#bank-btn').onclick = () => {
 };
 function startTx() {
   if (!me.can_transfer) { alertBox('지금은 쉬는 시간', msg('TRANSFER_CLOSED')); return; }
-  Object.assign(tx, { step: 1, bank: '이룸은행', acct: '', target: null, amount: '', pin: '', reqId: null, warned: false });
+  Object.assign(tx, { step: 1, bank: '', acct: '', target: null, amount: '', pin: '', reqId: null, warned: false });
   drawBank();
   show('s-tx'); step(1);
 }
@@ -872,6 +879,7 @@ function drawAcct() {
 }
 makePad($('#pad1'), k => { tx.acct = edit(tx.acct, k, 14); $('#e1').textContent = ''; drawAcct(); updateGuide(); });
 $('#next1').onclick = async () => {
+  if (!tx.bank) { $('#e1').textContent = '은행을 먼저 골라 주세요.'; nudge(); return; }
   if (!tx.acct) { $('#e1').textContent = '계좌번호를 먼저 눌러 주세요.'; nudge('아직 계좌번호를 안 눌렀어요. 숫자 버튼을 먼저 눌러 볼까요?'); return; }
   busy(true, '받는 분을 찾는 중');
   const r = await rpc('student_lookup_account', { p_token: token, p_account_no: tx.acct, p_bank: tx.bank });

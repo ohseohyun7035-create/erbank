@@ -2,7 +2,11 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="이룸은행">
 <title>이룸은행</title>
 <meta name="theme-color" content="#0fae8e">
 <link rel="icon" href="assets/favicon.png">
@@ -51,9 +55,15 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
 .back svg{width:34px;height:34px}
 
 /* 로그인 */
-.login{align-items:center;text-align:center;justify-content:center}
-.login .big-logo{width:150px;height:150px;border-radius:36px;box-shadow:0 14px 34px rgba(11,152,163,.25)}
-.login h1{margin:8px 0 0;font-size:32px;color:var(--deep)}
+html,body{touch-action:pan-y}
+.login{align-items:center;text-align:center;justify-content:center;gap:12px;min-height:100vh;min-height:100dvh;padding-top:max(14px,env(safe-area-inset-top));padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.login .big-logo{width:clamp(84px,12vh,130px);height:clamp(84px,12vh,130px);border-radius:28%;box-shadow:0 14px 34px rgba(11,152,163,.25)}
+.login h1{margin:2px 0 0;font-size:clamp(24px,3.4vh,32px);color:var(--deep)}
+.login .dots{margin:2px 0}
+.login .err{min-height:28px}
+.login .pad button{height:clamp(58px,7.6vh,84px)}
+.login #login-go{min-height:clamp(58px,7vh,72px)}
+.signup-link{font-size:19px;font-weight:600;color:var(--sub);text-decoration:underline;text-underline-offset:4px;padding:8px 18px;min-height:44px}
 .login p{margin:0;color:var(--sub);font-size:22px}
 .dots{display:flex;gap:18px;justify-content:center;margin:8px 0}
 .dots i{width:34px;height:34px;border-radius:50%;border:3px solid #b5ccc6;background:#fff;transition:all .12s}
@@ -213,8 +223,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
     <div class="err" id="login-err" role="alert"></div>
     <div class="pad" id="login-pad"></div>
     <button class="btn pri" id="login-go" style="width:100%;max-width:560px">로그인</button>
-    <button class="btn sec" id="go-signup" style="width:100%;max-width:560px">처음 왔어요 · 회원가입</button>
-    <div class="foot">ER BANK · 금융생활 연습용 모의 은행이에요. 실제 돈은 오가지 않아요.</div>
+    <button class="signup-link" id="go-signup">회원가입</button>
   </section>
 
   <!-- 메인 -->
@@ -444,6 +453,10 @@ let lastNoti = Number(store.get('erb_last_noti') || 0);
 let hideBal = store.get('erb_hide') === '1';
 let screen = '';
 let pollTimer = null;
+
+/* ---------- 두 손가락 확대·두 번 탭 확대 막기 ---------- */
+['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 /* ---------- 소리 ---------- */
 let actx = null;

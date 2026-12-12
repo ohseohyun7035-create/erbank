@@ -505,7 +505,7 @@ begin
   if found then
     if prev.from_student is distinct from me.id then return private.err('BAD_REQUEST'); end if;
     return jsonb_build_object('ok', true, 'duplicate', true, 'transfer_id', prev.id,
-      'to_name', prev.to_name, 'to_account', prev.to_account,
+      'to_name', prev.to_name, 'to_bank', prev.to_bank, 'to_account', prev.to_account,
       'amount', prev.amount, 'balance_after', prev.from_balance_after);
   end if;
 
@@ -544,7 +544,7 @@ begin
   select * into prev from public.transfers where request_id = p_request_id;
   if found then
     return jsonb_build_object('ok', true, 'duplicate', true, 'transfer_id', prev.id,
-      'to_name', prev.to_name, 'to_account', prev.to_account,
+      'to_name', prev.to_name, 'to_bank', prev.to_bank, 'to_account', prev.to_account,
       'amount', prev.amount, 'balance_after', prev.from_balance_after);
   end if;
 
@@ -592,7 +592,7 @@ exception
     select * into prev from public.transfers where request_id = p_request_id;
     if found then
       return jsonb_build_object('ok', true, 'duplicate', true, 'transfer_id', prev.id,
-        'to_name', prev.to_name, 'to_account', prev.to_account,
+        'to_name', prev.to_name, 'to_bank', prev.to_bank, 'to_account', prev.to_account,
         'amount', prev.amount, 'balance_after', prev.from_balance_after);
     end if;
     return private.err('RETRY');
@@ -656,7 +656,7 @@ begin
   if n_open = 1 then
     if exists (select 1 from public.students where account_no = acc) then return private.err('ACCOUNT_TAKEN'); end if;
     select * into st from public.students
-     where school = p_school and replace(name, ' ', '') = nm and is_active and not is_teacher and not is_teacher and pin_lookup is null and account_no is null;
+     where school = p_school and replace(name, ' ', '') = nm and is_active and not is_teacher and pin_lookup is null and account_no is null;
     return jsonb_build_object('ok', true, 'id', st.id, 'name', st.name, 'new_account', true);
   end if;
   if n_open > 1 then return private.err('NAME_AMBIGUOUS'); end if;
@@ -947,7 +947,7 @@ begin
   if exists (select 1 from public.students where account_no = acc and id is distinct from t.id) then
     return private.err('ACCOUNT_DUPLICATE');
   end if;
-  if not found then
+  if t.id is null then
     insert into public.students (name, school, account_no, bank, is_teacher, level, is_active)
     values (nm, '', acc, bk, true, 2, coalesce(p_is_active, true));
   else

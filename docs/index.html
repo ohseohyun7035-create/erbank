@@ -138,15 +138,15 @@ html,body{touch-action:pan-y}
 .memo .mrow{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #edf3f1}
 .memo .mrow:last-child{border:0}
 .memo .mrow span{flex:none;width:clamp(130px,30%,190px);color:var(--sub);font-weight:700;font-size:clamp(16px,2vh,20px)}
-.memo input{flex:1;min-width:0;border:0;border-bottom:2px solid var(--line);font:inherit;font-size:clamp(19px,2.4vh,24px);font-weight:700;padding:8px 2px;background:transparent;color:var(--ink);border-radius:0;outline:none}
+.memo input{flex:1;min-width:0;text-align:right;border:0;border-bottom:2px solid var(--line);font:inherit;font-size:clamp(19px,2.4vh,24px);font-weight:700;padding:8px 2px;background:transparent;color:var(--ink);border-radius:0;outline:none}
 .memo input:focus{border-bottom-color:var(--t2)}
 .memo input::placeholder{color:#b7c6c2;font-weight:600}
 #s-tx #st4 .sum div{padding:clamp(8px,1.4vh,16px) 0;font-size:clamp(17px,2.2vh,22px)}
 #s-tx #st4 .sum .hl b{font-size:clamp(22px,2.8vh,28px)}
 /* 비밀번호 단계: 가운데로, 키패드 세로로 늘림 */
 #s-tx #st5{flex:1;padding-bottom:clamp(16px,2.2vh,26px)!important}
-#s-tx #st5 .st5-sp{flex:.35}
-#s-tx #st5 .pad{flex:1;min-height:0;grid-auto-rows:1fr;max-height:clamp(320px,56vh,700px)}
+#s-tx #st5 .st5-sp{flex:1}
+#s-tx #st5 .pad{flex:none;grid-auto-rows:1fr;height:clamp(300px,50vh,640px)}
 #s-tx #st5 .pad button{height:auto;min-height:clamp(46px,6.6vh,84px)}
 .grow{flex:1}
 .done-ic{width:130px;height:130px;border-radius:50%;margin:10px auto 0;background:linear-gradient(135deg,var(--g),var(--t));display:grid;place-items:center;box-shadow:0 12px 30px rgba(16,185,129,.35);animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
@@ -401,6 +401,7 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
       <div class="dots" id="pin-dots"><i></i><i></i><i></i><i></i></div>
       <div class="err" id="e5" role="alert"></div>
       <div class="pad" id="pad5"></div>
+      <div class="grow st5-sp"></div>
       <button class="btn pri" id="next5">확인</button>
     </div>
 
@@ -982,7 +983,7 @@ $('#next3').onclick = () => {
   $('#q4').innerHTML = `<b>${esc(nim(tx.target.name))}</b>에게<br><b>${won(a)}원</b>을 보낼게요`;
   // 받는 분 통장: 기본은 내 이름 / 내 통장: 회색 글자로 받는 분 이름 (안 쓰면 받는 분 이름으로 남음)
   $('#memo-to').value = me.name;
-  $('#memo-from').value = ''; $('#memo-from').placeholder = tx.target.name;
+  $('#memo-from').value = tx.target.name; $('#memo-from').placeholder = tx.target.name;
   $('#sum4').innerHTML = rows.map(([k, v, c]) => `<div class="${c || ''}"><span>${k}</span><b>${esc(v)}</b></div>`).join('');
   step(4);
 };

@@ -66,6 +66,8 @@ h2{font-size:24px;margin:0 0 4px}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
 .toolbar .sp{flex:1}
 .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin-bottom:14px}
+.filters .f-btns{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.filters .f-btns .sp{flex:1}
 
 table{width:100%;border-collapse:collapse;font-size:15px}
 th{text-align:left;color:var(--sub);font-size:13px;font-weight:800;padding:10px;border-bottom:1.5px solid var(--line);white-space:nowrap}
@@ -830,7 +832,7 @@ async function vLedger() {
       <label>구분<select id="f-kind"><option value="">전체</option><option value="in">입금</option><option value="out">출금</option><option value="adjust">선생님 조정</option><option value="open">계좌 개설</option></select></label>
       <label>최소 금액<input id="f-min" inputmode="numeric" placeholder="원"></label>
       <label>최대 금액<input id="f-max" inputmode="numeric" placeholder="원"></label>
-      <div style="display:flex;gap:8px"><button class="btn pri" id="f-go">검색</button><button class="btn sec" id="f-today">오늘</button><button class="btn sec" id="f-clear">전체 보기</button><button class="btn red" id="f-reset">거래내역 초기화</button></div>
+      <div class="f-btns"><button class="btn pri" id="f-go">검색</button><button class="btn sec" id="f-today">오늘</button><button class="btn sec" id="f-clear">전체 보기</button><div class="sp"></div><button class="btn red" id="f-reset">거래내역 초기화</button></div>
     </div>
     <div id="l-sum" style="color:var(--sub);margin-bottom:8px"></div>
     <div class="scroll"><table class="stack" id="l-table"></table></div></div>`;

@@ -178,6 +178,23 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
 .fit .from{padding:10px 16px}
 .fit .sinput{height:clamp(58px,7vh,76px)}
 .fit .lvl button{min-height:clamp(52px,6.2vh,68px)}
+.me-links{display:flex;justify-content:center;align-items:center;gap:clamp(8px,3vw,28px);flex-wrap:wrap}
+/* 계좌이체 1단계: 다음 버튼이 화면 맨 아래에 닿지 않게 (키패드-다음 버튼 간격만큼 띄움) */
+#s-tx #st1{padding-bottom:clamp(16px,2.2vh,26px)!important}
+/* 계좌이체 3단계: 키패드를 세로로 늘려 아래 빈 곳을 줄임 */
+#s-tx #st3{flex:1;padding-bottom:clamp(16px,2.2vh,26px)!important}
+#s-tx #st3 .pad{flex:1;min-height:0;grid-auto-rows:1fr;max-height:clamp(320px,62vh,780px)}
+#s-tx #st3 .pad button{height:auto;min-height:clamp(46px,6.6vh,84px)}
+/* 통장사본: 태블릿 한 화면에 */
+#s-cert{height:100vh;height:100dvh;min-height:0;overflow:hidden;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#s-cert .cert{flex:1;min-height:0;display:flex;flex-direction:column;padding:clamp(18px,3.4vh,48px) clamp(18px,4vw,40px) clamp(16px,2.8vh,40px)}
+#s-cert .cert-logo{width:clamp(48px,6.5vh,84px)}
+#s-cert .cert-lead{margin-top:clamp(14px,3.2vh,48px);font-size:clamp(18px,2.4vh,27px);padding-bottom:clamp(12px,2vh,26px)}
+#s-cert .cert-rows div{padding:clamp(10px,2vh,26px) clamp(14px,3vw,28px);font-size:clamp(16px,2.1vh,24px)}
+#s-cert .cert-rows .cr-name b{font-size:clamp(22px,3.2vh,38px)}
+#s-cert .cert-foot{margin-top:auto;padding-top:clamp(12px,2.4vh,40px)}
+#s-cert .cert-foot b{font-size:clamp(20px,2.8vh,34px)}
+#s-cert .cert-foot img{width:clamp(56px,8vh,96px)}
 @media (max-height:760px){.fit .pad button{height:clamp(40px,6vh,60px)}.fit .from img{width:34px;height:34px}.fit .from{padding:6px 12px}.fit .q small{display:none}.fit .guide{font-size:17px;padding-top:7px;padding-bottom:7px}}
 #su1 .sresults{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:6px}
 /* 통장사본 */
@@ -475,9 +492,7 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
     <div class="back"><button class="go-home" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="#18222b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>나의 정보</div>
     <div class="list info" id="me-info"></div>
     <button class="btn sec" id="go-pin">비밀번호 바꾸기</button>
-    <button class="signup-link" id="go-cert" style="align-self:center">통장사본 발급받기</button>
-    <div class="grow"></div>
-    <button class="btn sec" id="logout2">로그아웃</button>
+    <div class="me-links"><button class="signup-link" id="go-cert">통장사본 발급받기</button><button class="signup-link" id="logout2">로그아웃</button></div>
   </section>
 </div>
 
@@ -510,14 +525,14 @@ const MSG = {
   CLASS_CLOSED: '지금은 은행이 문을 닫았어요. 선생님께 말씀해 주세요.',
   TOO_MANY: '여러 번 틀렸어요. 1분 쉬고 다시 해 볼까요?',
   SESSION_EXPIRED: '다시 로그인해 주세요.',
-  NOT_FOUND: '없는 계좌번호예요. 숫자를 다시 확인해 볼까요?',
+  NOT_FOUND: '계좌번호를 다시 확인해 주세요.',
   SELF: '내 계좌번호예요. 받는 사람의 계좌번호를 눌러 주세요.',
   TARGET_INACTIVE: '지금은 이 계좌로 보낼 수 없어요. 선생님께 말씀해 주세요.',
   INSUFFICIENT: '잔액이 부족합니다.',
   AMOUNT_INVALID: '1원 이상 입력해 주세요.',
   AMOUNT_TOO_BIG: '너무 큰 금액이에요.',
   TRANSFER_CLOSED: '지금은 보낼 수 없어요. 선생님께 말씀해 주세요.',
-  WRONG_BANK: '이 은행에는 없는 계좌번호예요. 은행을 다시 확인해 주세요.',
+  WRONG_BANK: '계좌번호를 다시 확인해 주세요.',
   NEED_SQL: '은행 준비가 덜 됐어요. 선생님께 말씀해 주세요.',
   NETWORK: '인터넷 연결이 불안정해요. 잠시 후 다시 눌러 주세요.',
   RETRY: '잠시 후 다시 눌러 주세요.',
@@ -599,12 +614,17 @@ function show(id) {
 function busy(on, t) { $('#busy').hidden = !on; $('#busy-t').textContent = t || '잠시만 기다려 주세요'; }
 
 /* ---------- 키패드 ---------- */
-function makePad(el, onKey) {
+function makePad(el, onKey, locked) {
   const keys = ['1','2','3','4','5','6','7','8','9','clear','0','back'];
   el.innerHTML = keys.map(k => k === 'clear' ? '<button class="fn" data-k="clear">전체 지움</button>'
     : k === 'back' ? '<button class="fn" data-k="back" aria-label="지우기">⌫ 지우기</button>'
     : `<button data-k="${k}">${k}</button>`).join('');
-  el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) onKey(b.dataset.k); });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    // 레벨 1 안내 중에는 노란 네온이 켜진 버튼만 눌림
+    if (locked && isL1() && locked() && !b.classList.contains('neon')) { nudge(); return; }
+    onKey(b.dataset.k);
+  });
 }
 const edit = (v, k, max) => k === 'back' ? v.slice(0, -1) : k === 'clear' ? '' : (v.length < max ? v + k : v);
 const dots = (el, n) => el.querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i < n));
@@ -663,7 +683,14 @@ function updateGuide() {
       break;
     case 4: setGuide(g, '받는 사람과 금액이 맞는지 확인하고 "보내기"를 눌러 주세요.'); neon([$('#next4')]); break;
     case 5:
-      if (tx.pin.length < 4) { setGuide(g, '내 비밀번호 4자리를 숫자 버튼으로 눌러 주세요.'); neon([$('#pin-dots')]); }
+      if (me.guide_pin && /^\d{4}$/.test(me.guide_pin)) {
+        // 레벨 1: 내 비밀번호 숫자를 하나씩 노란 네온으로 안내
+        setGuide(g, '내 비밀번호를 차례대로 눌러 보세요.');
+        if (!me.guide_pin.startsWith(tx.pin)) neon([$('#pad5 [data-k="back"]')]);
+        else if (tx.pin.length < 4) neon([$(`#pad5 [data-k="${me.guide_pin[tx.pin.length]}"]`)]);
+        else neon([$('#next5')]);
+      }
+      else if (tx.pin.length < 4) { setGuide(g, '내 비밀번호 4자리를 숫자 버튼으로 눌러 주세요.'); neon([$('#pin-dots')]); }
       else { setGuide(g, '이제 "확인" 버튼을 눌러 주세요.'); neon([$('#next5')]); }
       break;
     case 6: setGuide(g, '잘 보냈어요! "메인으로 돌아가기"를 눌러 주세요.'); neon([$('#home6')]); break;
@@ -877,7 +904,7 @@ function drawAcct() {
   v.textContent = tx.acct ? fmtAcc(tx.acct) : '계좌번호 입력';
   v.classList.toggle('ph', !tx.acct);
 }
-makePad($('#pad1'), k => { tx.acct = edit(tx.acct, k, 14); $('#e1').textContent = ''; drawAcct(); updateGuide(); });
+makePad($('#pad1'), k => { tx.acct = edit(tx.acct, k, 14); $('#e1').textContent = ''; drawAcct(); updateGuide(); }, () => !!me.guide_account);
 $('#next1').onclick = async () => {
   if (!tx.bank) { $('#e1').textContent = '은행을 먼저 골라 주세요.'; nudge(); return; }
   if (!tx.acct) { $('#e1').textContent = '계좌번호를 먼저 눌러 주세요.'; nudge('아직 계좌번호를 안 눌렀어요. 숫자 버튼을 먼저 눌러 볼까요?'); return; }
@@ -938,7 +965,7 @@ $('#next3').onclick = () => {
 $('#next4').onclick = () => { tx.reqId = tx.reqId || (crypto.randomUUID ? crypto.randomUUID() : uuid()); step(5); };
 function uuid() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = crypto.getRandomValues(new Uint8Array(1))[0] % 16; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }); }
 // STEP 5
-makePad($('#pad5'), k => { tx.pin = edit(tx.pin, k, 4); dots($('#pin-dots'), tx.pin.length); $('#e5').textContent = ''; updateGuide(); });
+makePad($('#pad5'), k => { tx.pin = edit(tx.pin, k, 4); dots($('#pin-dots'), tx.pin.length); $('#e5').textContent = ''; updateGuide(); }, () => !!me.guide_pin);
 let sending = false;
 $('#next5').onclick = async () => {
   if (sending) return;

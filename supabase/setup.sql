@@ -392,6 +392,8 @@ begin
     -- 레벨 1: 선생님 계좌로 보내는 연습 안내(숫자 하나씩 노란 네온)
     'guide_account', case when st.level = 1 then (select account_no from public.students where is_teacher and is_active) end,
     'guide_bank', case when st.level = 1 then (select bank from public.students where is_teacher and is_active) end,
+    -- 레벨 1: 송금 비밀번호 단계에서 내 비밀번호 숫자를 차례대로 네온 안내
+    'guide_pin', case when st.level = 1 and st.pin_enc is not null then private.pin_decrypt(st.pin_enc) end,
     -- 통장사본: 계좌 개설일
     'opened_at', coalesce((select min(created_at) from public.ledger where student_id = st.id and kind = 'open'), st.created_at)
   );
@@ -1210,7 +1212,7 @@ begin
     transfer_when_closed = not coalesce(p_block_transfer, false),
     updated_at = now()
   where id = 1;
-  if coalesce(p_block_login, false) then delete from public.student_sessions; end if;
+  if coalesce(p_block_login, false) then delete from public.student_sessions where true; end if;
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -1258,21 +1260,153 @@ begin
     get diagnostics n_bal = row_count;
   end if;
   if coalesce(p_transactions, false) then
-    delete from public.ledger;
-    delete from public.transfers;
+    -- '계좌 개설' 기록만 남기고 나머지(입금·출금·선생님 조정)는 모두 삭제
+    delete from public.ledger where kind <> 'open';
+    delete from public.transfers where true;
     get diagnostics n_tx = row_count;
   end if;
   if coalesce(p_first_warnings, false) then
-    delete from public.transfer_pairs;
+    delete from public.transfer_pairs where true;
     get diagnostics n_pair = row_count;
   end if;
   if coalesce(p_notifications, false) then
-    delete from public.student_notifications;
-    delete from public.teacher_notifications;
+    delete from public.student_notifications where true;
+    delete from public.teacher_notifications where true;
     get diagnostics n_noti = row_count;
   end if;
   return jsonb_build_object('ok', true, 'balances', n_bal, 'transfers', n_tx,
                             'first_warnings', n_pair, 'teacher_notifications', n_noti);
+end $$;
+
+-- ---------------------------------------------------------------------
+--  교사 휴대폰 푸시 알림 (웹 푸시, 아이폰은 홈 화면에 추가한 교사용 앱에서)
+--   교사 알림이 생기면 → pg_net 으로 Edge Function(erbank-push) 호출 → 휴대폰으로 발송
+-- ---------------------------------------------------------------------
+do $$ begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_net') then
+    create extension if not exists pg_net with schema extensions;
+  end if;
+end $$;
+
+create table if not exists private.push_config (
+  id int primary key default 1 check (id = 1),
+  vapid_public text,
+  vapid_private text,
+  subject text not null default 'https://ohseohyun7035-create.github.io/erbank/teacher/',
+  function_url text,
+  hook_secret text not null default encode(extensions.gen_random_bytes(24), 'hex')
+);
+insert into private.push_config (id) values (1) on conflict do nothing;
+
+create table if not exists public.push_subscriptions (
+  id bigserial primary key,
+  user_id uuid,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  ua text,
+  created_at timestamptz not null default now()
+);
+alter table public.push_subscriptions enable row level security;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on public.push_subscriptions from anon, authenticated';
+  end if;
+end $$;
+
+-- Edge Function 호출 (pg_net 이 없으면 조용히 건너뜀)
+create or replace function private.push_fire(p_id bigint)
+returns void language plpgsql security definer set search_path = '' as $$
+declare cfg private.push_config;
+begin
+  select * into cfg from private.push_config where id = 1;
+  if cfg.function_url is null or to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is null then return; end if;
+  if not exists (select 1 from public.push_subscriptions) then return; end if;
+  execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 8000)'
+    using cfg.function_url, jsonb_build_object('id', p_id),
+          jsonb_build_object('Content-Type', 'application/json', 'x-erbank-secret', cfg.hook_secret);
+exception when others then
+  raise warning 'push_fire: %', sqlerrm;   -- 알림 실패가 송금을 막지 않도록
+end $$;
+
+create or replace function private.push_on_notify()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.push_fire(new.id);
+  return new;
+end $$;
+drop trigger if exists teacher_notifications_push on public.teacher_notifications;
+create trigger teacher_notifications_push after insert on public.teacher_notifications
+  for each row execute function private.push_on_notify();
+
+-- Edge Function 전용 (service_role 만): 보낼 내용과 구독 목록
+create or replace function public.push_job(p_secret text, p_notification_id bigint)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare cfg private.push_config; n public.teacher_notifications;
+begin
+  select * into cfg from private.push_config where id = 1;
+  if p_secret is null or p_secret <> cfg.hook_secret then return private.err('FORBIDDEN'); end if;
+  if p_notification_id is not null then
+    select * into n from public.teacher_notifications where id = p_notification_id;
+    if not found then return private.err('NOT_FOUND'); end if;
+  end if;
+  return jsonb_build_object('ok', true,
+    'vapid_public', cfg.vapid_public, 'vapid_private', cfg.vapid_private, 'subject', cfg.subject,
+    'title', '이룸은행',
+    'body', coalesce(n.message, '[이룸은행] 휴대폰 알림이 잘 연결되었어요. 학생이 송금하면 이렇게 알려 드려요.'),
+    'tag', 'erbank-' || coalesce(p_notification_id::text, 'test-' || extract(epoch from now())::bigint::text),
+    'subs', coalesce((select jsonb_agg(jsonb_build_object('endpoint', endpoint, 'p256dh', p256dh, 'auth', auth))
+                        from public.push_subscriptions), '[]'::jsonb));
+end $$;
+
+create or replace function public.push_drop(p_secret text, p_endpoint text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  if p_secret is distinct from (select hook_secret from private.push_config where id = 1) then
+    return private.err('FORBIDDEN');
+  end if;
+  delete from public.push_subscriptions where endpoint = p_endpoint;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 교사용 앱에서 쓰는 함수
+create or replace function public.admin_push_public_key()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return jsonb_build_object('ok', true, 'key', (select vapid_public from private.push_config where id = 1),
+    'devices', (select count(*) from public.push_subscriptions));
+end $$;
+
+create or replace function public.admin_push_subscribe(p_endpoint text, p_p256dh text, p_auth text, p_ua text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  if coalesce(p_endpoint, '') !~ '^https://' or coalesce(p_p256dh, '') = '' or coalesce(p_auth, '') = '' then
+    return private.err('BAD_SUBSCRIPTION');
+  end if;
+  insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, ua)
+  values (auth.uid(), p_endpoint, p_p256dh, p_auth, left(p_ua, 200))
+  on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth,
+    user_id = excluded.user_id, ua = excluded.ua;
+  return jsonb_build_object('ok', true, 'devices', (select count(*) from public.push_subscriptions));
+end $$;
+
+create or replace function public.admin_push_unsubscribe(p_endpoint text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  delete from public.push_subscriptions where endpoint = p_endpoint;
+  return jsonb_build_object('ok', true, 'devices', (select count(*) from public.push_subscriptions));
+end $$;
+
+create or replace function public.admin_push_test()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  if not exists (select 1 from public.push_subscriptions) then return private.err('NO_DEVICE'); end if;
+  perform private.push_fire(null);
+  return jsonb_build_object('ok', true);
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -1294,6 +1428,14 @@ begin
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
   end loop;
+end $$;
+
+-- 푸시 발송용 함수는 Edge Function(service_role)만 호출
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'grant execute on function public.push_job(text, bigint) to service_role';
+    execute 'grant execute on function public.push_drop(text, text) to service_role';
+  end if;
 end $$;
 
 -- ---------------------------------------------------------------------

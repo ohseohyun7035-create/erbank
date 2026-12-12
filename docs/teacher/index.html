@@ -8,6 +8,10 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="../assets/favicon.png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="이룸은행 교사">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 :root{--g:#10b981;--g2:#0fae8e;--t:#0b98a3;--t2:#087985;--deep:#0b5f6b;--mint:#f1f8f6;--line:#dde9e5;--ink:#17212a;--sub:#5d6c74;--muted:#8c9aa1;--in:#0c9f6c;--out:#e0561a;--adj:#4c5fd5;--warn:#d9480f;--y:#ffd43b}
@@ -177,6 +181,7 @@ tr.click:hover td{background:#f6fbfa}
     <h1>이룸은행 <small>ER BANK · 교사용</small></h1>
     <span class="pill" id="class-pill"><i></i><span>수업 전</span></span>
     <div class="sp"></div>
+    <button class="hb" id="push-btn" title="휴대폰 알림">📱 휴대폰 알림</button>
     <button class="hb" id="sound-btn" title="알림음">🔔 소리 켜짐</button>
     <button class="hb" id="bell">알림<span class="bd" id="bell-bd" hidden>0</span></button>
     <button class="hb" id="logout">로그아웃</button>
@@ -243,6 +248,96 @@ async function rpc(fn, args) {
   } catch (e) { return { ok: false, code: 'NETWORK' }; }
 }
 const isErr = r => !r || (r.ok === false);
+
+/* ---------- 휴대폰 알림(웹 푸시) ---------- */
+const PUSH_URL = cfg.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/erbank-push';
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function pushSub() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.getRegistration('./');
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+async function pushKey() {
+  let r = await rpc('admin_push_public_key');
+  if (isErr(r)) return r;
+  if (!r.key) {   // 처음 한 번: 서버에서 알림용 열쇠 만들기
+    try { await fetch(PUSH_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"action":"init"}' }); } catch (_) {}
+    r = await rpc('admin_push_public_key');
+  }
+  return r;
+}
+async function pushOn() {
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return { ok: false, code: 'DENIED' };
+  const k = await pushKey();
+  if (isErr(k) || !k.key) return { ok: false, code: (k && k.code) || 'NO_KEY' };
+  const reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
+  await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(k.key) });
+  const j = sub.toJSON();
+  return rpc('admin_push_subscribe', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: navigator.userAgent });
+}
+async function pushOff() {
+  const sub = await pushSub();
+  if (sub) { await rpc('admin_push_unsubscribe', { p_endpoint: sub.endpoint }); await sub.unsubscribe(); }
+}
+const PUSH_ERR = {
+  DENIED: '알림이 허용되지 않았어요. 아이폰 [설정] → [알림] → [이룸은행 교사]에서 알림 허용을 켠 뒤 다시 눌러 주세요.',
+  NO_KEY: '알림 서버를 준비하지 못했어요. 잠시 뒤 다시 눌러 주세요.',
+  NO_DEVICE: '아직 알림을 켠 휴대폰이 없어요.'
+};
+async function pushDialog() {
+  const sub = pushSupported() ? await pushSub() : null;
+  let body;
+  if (isIOS && !isStandalone()) {
+    body = `<p style="margin:0 0 10px">아이폰은 <b>홈 화면에 추가한 이룸은행 교사 앱</b>에서만 알림을 받을 수 있어요.</p>
+      <ol style="margin:0;padding-left:20px;line-height:1.8">
+        <li><b>Safari</b>로 이 교사용 주소를 열어요.</li>
+        <li>아래쪽(또는 위쪽) <b>공유 버튼 ⬆️</b>을 눌러요.</li>
+        <li><b>[홈 화면에 추가]</b> → <b>[추가]</b>를 눌러요.</li>
+        <li>홈 화면에 생긴 <b>이룸은행 교사</b> 아이콘으로 들어와 로그인해요.</li>
+        <li>다시 <b>📱 휴대폰 알림</b>을 눌러 <b>[알림 켜기]</b> → <b>[허용]</b>을 눌러요.</li>
+      </ol><p style="margin:10px 0 0;color:var(--sub);font-size:14px">iOS 16.4 이상에서 돼요.</p>`;
+  } else if (!pushSupported()) {
+    body = `<p style="margin:0">이 브라우저는 휴대폰 알림을 지원하지 않아요. 아이폰은 Safari에서 홈 화면에 추가한 뒤 그 아이콘으로 열어 주세요.</p>`;
+  } else if (sub) {
+    body = `<p style="margin:0">✅ 이 기기는 휴대폰 알림이 <b>켜져 있어요.</b><br>학생이 선생님 계좌로 송금하면 앱을 닫아 두어도 알림이 와요.</p>`;
+  } else {
+    body = `<p style="margin:0">학생이 선생님 계좌로 송금하면 <b>앱을 닫아 두어도</b> 이 기기로 알림이 와요.<br>[알림 켜기]를 누르고, 물어보면 <b>[허용]</b>을 눌러 주세요.</p>`;
+  }
+  const can = pushSupported() && !(isIOS && !isStandalone());
+  modal(`<h3>📱 휴대폰 알림</h3>${body}<p id="pu-e" style="margin:10px 0 0;color:var(--warn,#d9480f)"></p>
+    <div class="ft"><button class="btn sec" id="pu-x">닫기</button>
+    ${can && sub ? '<button class="btn sec" id="pu-off">알림 끄기</button><button class="btn pri" id="pu-t">테스트 알림 보내기</button>' : ''}
+    ${can && !sub ? '<button class="btn pri" id="pu-on">알림 켜기</button>' : ''}</div>`, (m, close) => {
+    const err = t => m.querySelector('#pu-e').textContent = t;
+    m.querySelector('#pu-x').onclick = close;
+    const on = m.querySelector('#pu-on'), off = m.querySelector('#pu-off'), t = m.querySelector('#pu-t');
+    if (on) on.onclick = async () => {
+      on.disabled = true; err('');
+      try { const r = await pushOn(); if (isErr(r)) { err(PUSH_ERR[r.code] || emsg(r.code)); on.disabled = false; return; } }
+      catch (e) { err('알림을 켜지 못했어요: ' + (e && e.message || e)); on.disabled = false; return; }
+      pushDialog(); refreshPushBtn();
+    };
+    if (off) off.onclick = async () => { await pushOff(); pushDialog(); refreshPushBtn(); };
+    if (t) t.onclick = async () => {
+      t.disabled = true; const r = await rpc('admin_push_test');
+      err(isErr(r) ? (PUSH_ERR[r.code] || emsg(r.code)) : '보냈어요! 몇 초 안에 알림이 오는지 확인해 보세요.');
+      setTimeout(() => t.disabled = false, 3000);
+    };
+  });
+}
+async function refreshPushBtn() {
+  const b = $('#push-btn'); if (!b) return;
+  let on = false; try { on = !!(await pushSub()); } catch (_) {}
+  b.textContent = on ? '📱 알림 켜짐' : '📱 휴대폰 알림';
+}
+document.addEventListener('click', e => { if (e.target.closest('#push-btn')) pushDialog(); });
+refreshPushBtn();
 
 /* ---------- 모달 ---------- */
 function modal(html, bind) {
@@ -822,7 +917,7 @@ async function vClass() {
       <p style="margin:0 0 12px;color:var(--sub)">기본은 모든 기록을 보존해요. 필요한 항목만 골라 실행하세요.</p>
       <div class="grid resets">
         <div class="reset"><b>① 잔액을 초기 잔액으로 복구</b><p>모든 학생의 현재 잔액을 초기 잔액으로 되돌려요. 거래내역은 지우지 않고 "처음 잔액으로 되돌리기" 기록이 남아요.</p><button class="btn red" data-r="bal">잔액 복구</button></div>
-        <div class="reset"><b>② 거래내역 삭제</b><p>모든 송금·입출금 기록과 활동 통계가 지워져요. 잔액은 바뀌지 않아요.</p><button class="btn red" data-r="tx">거래내역 삭제</button></div>
+        <div class="reset"><b>② 거래내역 삭제</b><p>"계좌 개설" 기록만 남기고 송금·입출금·조정 기록과 활동 통계를 모두 지워요. 잔액은 바뀌지 않아요.</p><button class="btn red" data-r="tx">거래내역 삭제</button></div>
         <div class="reset"><b>③ 최초 송금 경고 이력 삭제</b><p>모든 학생에게 "처음 보내는 계좌" 경고창이 다시 나타나요.</p><button class="btn red" data-r="warn">경고 이력 삭제</button></div>
         <div class="reset"><b>④ 알림 내역 삭제</b><p>학생용·교사용 알림 목록을 비워요. 거래내역은 남아요.</p><button class="btn red" data-r="noti">알림 삭제</button></div>
         <div class="reset"><b>⑤ 비밀번호 초기화</b><p>모든 학생의 비밀번호만 지워요. 이름·계좌·잔액·거래내역은 그대로예요. 학생은 회원가입에서 새 비밀번호를 정해요.</p><button class="btn red" data-r="pins">비밀번호 초기화</button></div>
@@ -851,7 +946,7 @@ async function vClass() {
   };
   const RS = {
     bal: ['잔액을 초기 잔액으로 복구할까요?', '모든 학생의 현재 잔액이 초기 잔액으로 바뀌어요. 거래내역은 지워지지 않아요.', { p_balances: true }],
-    tx: ['거래내역을 모두 삭제할까요?', '모든 송금 기록, 통장 내역, 활동 통계가 지워지고 되돌릴 수 없어요. 잔액은 바뀌지 않아요.', { p_transactions: true }],
+    tx: ['거래내역을 모두 삭제할까요?', '"계좌 개설" 기록만 남고, 송금·입출금·조정 기록과 활동 통계가 지워져요. 되돌릴 수 없어요. 잔액은 바뀌지 않아요.', { p_transactions: true }],
     warn: ['최초 송금 경고 이력을 삭제할까요?', '학생들이 어느 계좌로 보내든 처음처럼 경고창이 다시 나타나요.', { p_first_warnings: true }],
     noti: ['알림 내역을 삭제할까요?', '학생용과 교사용 알림 목록이 모두 비워져요.', { p_notifications: true }],
     pins: ['모든 학생의 비밀번호를 초기화할까요?', '비밀번호만 지워지고 이름·계좌·잔액·거래내역은 그대로예요. 지금 로그인한 학생은 로그아웃돼요. 학생은 회원가입에서 새 비밀번호를 정해요.', null]

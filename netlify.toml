@@ -1,4 +1,4 @@
-# Netlify 배포 설정: site 폴더를 웹사이트로 올립니다
+# Netlify 배포 설정: docs 폴더를 웹사이트로 올립니다
 [build]
-  publish = "site"
+  publish = "docs"
   command = ""

@@ -204,6 +204,9 @@ html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
 .banks button{background:#fff;border:3px solid var(--line);border-radius:18px;padding:12px 4px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:19px;font-weight:800}
 .banks button.on{border-color:var(--t);background:#e6f7f5;color:var(--t2)}
 .banks img,.banks i{width:48px;height:48px}
+.bankrow i,.banks i{font-style:normal;font-weight:900;color:#34484e;letter-spacing:-.3px;border-radius:50%;background:#e9eff0;border:2px solid #d3dfe0}
+.bankrow i.tag-s{font-size:17px}.bankrow i.tag-l{font-size:12px}
+.banks i.tag-s{font-size:20px}.banks i.tag-l{font-size:15px}
 .lvl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .lvl button{min-height:68px;border-radius:18px;background:#fff;border:3px solid var(--line);font-size:24px;font-weight:900;color:var(--sub)}
 .lvl button.on{background:var(--t);border-color:var(--t);color:#fff}
@@ -460,7 +463,9 @@ const won = n => Number(n || 0).toLocaleString('ko-KR');
 const nim = n => /선생님$/.test(String(n || '')) ? String(n) : `${n}님`;
 const BANKS = ['이룸은행', 'NH농협', '국민은행', '기업은행', '신한은행', '우리은행', '하나은행', '카카오뱅크', '토스뱅크', '수협', '신협', '우체국'];
 const BANK_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="#4f6b72" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10l9-5 9 5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>';
-const bankIcon = b => b === '이룸은행' ? '<img src="assets/icon-192.png" alt="">' : `<i>${BANK_IC}</i>`;
+const BANK_TAG = { 'NH농협': 'NH', '국민은행': 'KB', '기업은행': 'IBK', '신한은행': 'S', '우리은행': 'won', '하나은행': '1Q', '카카오뱅크': 'B', '토스뱅크': 'Toss', '수협': 'Sh', '신협': 'SH', '우체국': 'P' };
+const bankIcon = b => b === '이룸은행' ? '<img src="assets/icon-192.png" alt="">'
+  : BANK_TAG[b] ? `<i class="tag-${BANK_TAG[b].length > 2 ? 'l' : 's'}" aria-hidden="true">${BANK_TAG[b]}</i>` : `<i>${BANK_IC}</i>`;
 const fmtAcc = v => { const d = String(v || '').replace(/\D/g, ''); return [d.slice(0, 4), d.slice(4, 6), d.slice(6)].filter(Boolean).join('-'); };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cfg = window.ERBANK_CONFIG || {};

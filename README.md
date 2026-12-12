@@ -8,11 +8,11 @@
 | 파일 | 하는 일 |
 |---|---|
 | `supabase/setup.sql` | 데이터베이스(테이블, 보안 정책, 송금·로그인·초기화 함수)를 한 번에 만듭니다 |
-| `site/index.html` | **학생용 앱** |
-| `site/teacher/index.html` | **교사용 앱** |
-| `site/config.js` | Supabase 주소와 키를 넣는 설정 파일 (여기만 고치면 됩니다) |
-| `site/assets/` | 이룸은행 로고·앱 아이콘 |
-| `site/vendor/supabase.js` | Supabase 연결 라이브러리 (인터넷 CDN 없이도 동작하도록 포함) |
+| `docs/index.html` | **학생용 앱** |
+| `docs/teacher/index.html` | **교사용 앱** |
+| `docs/config.js` | Supabase 주소와 키를 넣는 설정 파일 (여기만 고치면 됩니다) |
+| `docs/assets/` | 이룸은행 로고·앱 아이콘 |
+| `docs/vendor/supabase.js` | Supabase 연결 라이브러리 (인터넷 CDN 없이도 동작하도록 포함) |
 
 ---
 
@@ -44,7 +44,7 @@
 
 1. Supabase 왼쪽 메뉴 **Project Settings → API Keys** (또는 Data API)
 2. **Project URL** 과 **anon public** 키(또는 **Publishable key**)를 복사합니다.
-3. `site/config.js` 를 메모장으로 열어 아래처럼 붙여 넣고 저장합니다.
+3. `docs/config.js` 를 메모장으로 열어 아래처럼 붙여 넣고 저장합니다.
 
 ```js
 window.ERBANK_CONFIG = {
@@ -58,17 +58,24 @@ window.ERBANK_CONFIG = {
 
 ## 5단계. 웹에 올리기 (학생용·교사용 주소 만들기)
 
+> **현재 운영 방식: GitHub Pages** (무료, 배포 횟수 제한 없음, GitHub에 올리면 1~2분 뒤 자동 반영)
+> - 저장소 Settings → Pages → Source: *Deploy from a branch* → Branch: `main`, 폴더: `/docs` → Save
+> - 학생용: `https://<GitHub아이디>.github.io/erbank/`  ·  교사용: `https://<GitHub아이디>.github.io/erbank/teacher/`
+>
+> Netlify 무료 플랜은 한 달 배포 크레딧이 정해져 있어서, 수정을 자주 하면 배포가 "Skipped"로 멈출 수 있어요.
+
+
 가장 쉬운 방법은 **Netlify Drop** 입니다.
 
 1. https://app.netlify.com/drop 에 접속해 가입/로그인합니다.
-2. **`site` 폴더 통째로** 화면에 끌어다 놓습니다.
+2. **`docs` 폴더 통째로** 화면에 끌어다 놓습니다.
 3. 주소가 만들어집니다. 예: `https://erbank-abc.netlify.app`
    - **학생용 주소:** `https://erbank-abc.netlify.app/`
    - **교사용 주소:** `https://erbank-abc.netlify.app/teacher/`
 4. Site settings 에서 주소 이름을 `erbank-우리학교` 처럼 바꿀 수 있습니다.
 
 > GitHub Pages, Vercel, Cloudflare Pages 등 어떤 정적 호스팅에 올려도 똑같이 동작합니다.
-> 학생용과 교사용을 완전히 다른 도메인으로 나누고 싶다면 `site` 폴더를 두 번 올리고,
+> 학생용과 교사용을 완전히 다른 도메인으로 나누고 싶다면 `docs` 폴더를 두 번 올리고,
 > 교사용 사이트만 `/teacher/` 로 들어가면 됩니다.
 
 **태블릿 홈 화면에 추가:** 학생용 주소를 사파리/크롬에서 열고 "홈 화면에 추가"를 누르면 이룸은행 아이콘으로 앱처럼 열립니다.

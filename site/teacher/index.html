@@ -204,6 +204,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const won = n => Number(n || 0).toLocaleString('ko-KR');
+const fmtAcc = v => { const d = String(v || '').replace(/\D/g, ''); return [d.slice(0, 4), d.slice(4, 6), d.slice(6)].filter(Boolean).join('-'); };
 const dt = s => s ? new Date(s).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '-';
 const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const KIND = { in: '입금', out: '출금', adjust: '조정', open: '개설' };
@@ -418,8 +419,8 @@ async function txDetail(id) {
   if (!t || t.ok === false) { info('거래 정보', '이 거래는 삭제되었거나 찾을 수 없어요.'); return; }
   modal(`<h3>거래 상세 정보</h3><dl class="dl">
     <dt>거래 시간</dt><dd>${new Date(t.created_at).toLocaleString('ko-KR')}</dd>
-    <dt>보낸 사람</dt><dd>${esc(t.from_name)}님 (${esc(t.from_account)})</dd>
-    <dt>받은 사람</dt><dd>${esc(t.to_name)}님 (${esc(t.to_account)})</dd>
+    <dt>보낸 사람</dt><dd>${esc(t.from_name)}님 (${esc(fmtAcc(t.from_account))})</dd>
+    <dt>받은 사람</dt><dd>${esc(t.to_name)}님 (${esc(fmtAcc(t.to_account))})</dd>
     <dt>금액</dt><dd style="font-size:22px;color:var(--t2)">${won(t.amount)}원</dd>
     <dt>보낸 사람 잔액</dt><dd>${won(t.from_balance_after)}원</dd>
     <dt>받은 사람 잔액</dt><dd>${won(t.to_balance_after)}원</dd>
@@ -525,7 +526,7 @@ async function drawStudents() {
       <td data-l="이름"><b>${esc(s.name)}</b>님</td><td data-l="학교">${esc(s.school || '-')}</td>
       <td data-l="회원가입">${s.signed_up ? '<span class="st-ok">✓ 가입 완료</span>' : '<span class="st-wait">가입 전</span>'}</td>
       <td data-l="비밀번호">${pin}</td>
-      <td data-l="계좌번호">${s.account_no ? esc(s.account_no) : `<button class="btn sm pri" data-a="open" ${s.signed_up ? '' : 'title="회원가입 전에도 만들 수 있어요"'}>계좌 만들기</button>`}</td>
+      <td data-l="계좌번호">${s.account_no ? esc(fmtAcc(s.account_no)) : `<button class="btn sm pri" data-a="open" ${s.signed_up ? '' : 'title="회원가입 전에도 만들 수 있어요"'}>계좌 만들기</button>`}</td>
       <td data-l="레벨"><span class="seg"><button class="${s.level == 1 ? 'on l1' : ''}" data-a="l1">1</button><button class="${s.level == 2 ? 'on' : ''}" data-a="l2">2</button></span></td>
       <td class="num" data-l="초기 잔액">${s.account_no ? won(s.initial_balance) + '원' : '-'}</td><td class="num" data-l="현재 잔액"><b>${s.account_no ? won(s.balance) + '원' : '-'}</b></td>
       <td data-l="계좌"><button class="sw ${s.is_active ? 'on' : ''}" data-a="act" aria-label="활성화"></button></td>
@@ -550,7 +551,7 @@ async function drawStudents() {
   };
 }
 function genAccount() {
-  for (let i = 0; i < 50; i++) { const n = String(100000 + Math.floor(Math.random() * 900000)); if (!students.some(s => s.account_no === n)) return n; }
+  for (let i = 0; i < 50; i++) { const n = String(Math.floor(1e10 + Math.random() * 9e10)); if (!students.some(s => s.account_no === n)) return fmtAcc(n); }
   return String(Date.now()).slice(-8);
 }
 const saveArgs = (s, over) => Object.assign({ p_id: s.id, p_name: s.name, p_school: s.school || '', p_account_no: s.account_no || null, p_pin: null,
@@ -559,7 +560,7 @@ function openForm(s) {
   modal(`<h3>${esc(s.name)}님 계좌 만들기</h3>
     ${s.signed_up ? '' : '<div class="warnline">아직 회원가입 전이에요. 계좌를 먼저 만들어 두면, 학생이 회원가입한 뒤 바로 로그인할 수 있어요.</div>'}
     <div class="fg">
-      <label>계좌번호 (숫자 4~14자리)<input id="o-acc" inputmode="numeric" maxlength="14" value="${genAccount()}"></label>
+      <label>계좌번호 (숫자 4~14자리, 예: 1234-56-78901)<input id="o-acc" inputmode="numeric" maxlength="17" value="${genAccount()}"></label>
       <label>처음 넣어 줄 돈 (초기 잔액, 원)<input id="o-init" inputmode="numeric" value="10000"></label>
     </div>
     <p style="margin:0;color:var(--sub);font-size:14px">계좌번호는 자동으로 제안돼요. 원하는 번호로 바꿔도 돼요.</p>
@@ -617,7 +618,7 @@ function studentForm(s) {
     <div class="fg">
       <label>학생 이름<input id="f-name" maxlength="30" value="${esc(s ? s.name : '')}" placeholder="예: 김민수"></label>
       <label>학교<select id="f-sc">${schoolOptions(s ? s.school : lastSchool)}</select></label>
-      <label>계좌번호 (선택 · 숫자 4~14자리)<input id="f-acc" inputmode="numeric" maxlength="14" value="${esc(s && s.account_no ? s.account_no : '')}" placeholder="비워 두면 나중에 만들어요" ${s && s.account_no ? '' : ''}></label>
+      <label>계좌번호 (선택 · 숫자 4~14자리)<input id="f-acc" inputmode="numeric" maxlength="17" value="${esc(s && s.account_no ? fmtAcc(s.account_no) : '')}" placeholder="비워 두면 나중에 만들어요" ${s && s.account_no ? '' : ''}></label>
       <label>비밀번호 PIN (선택 · 숫자 4자리)<input id="f-pin" inputmode="numeric" maxlength="4" placeholder="${s && s.signed_up ? '바꿀 때만 입력' : '비워 두면 학생이 회원가입 때 정해요'}"></label>
       <label>초기 잔액 (원)<input id="f-init" inputmode="numeric" value="${s ? s.initial_balance : 10000}"></label>
       <label>학습 레벨<select id="f-lv"><option value="1">레벨 1 · 단계별 안내</option><option value="2">레벨 2 · 혼자 하기</option></select></label>
@@ -761,7 +762,7 @@ async function vClass() {
       </div>
     </div>
     <div class="box scroll" style="margin-top:16px"><h3>학생별 확인</h3><table class="stack">${students.length ? `<thead><tr><th>이름</th><th>계좌</th><th>계좌번호</th><th class="num">초기 잔액</th><th class="num">현재 잔액</th><th>레벨</th><th>접속</th></tr></thead><tbody>` +
-      students.map(s => `<tr><td data-l="이름"><b>${esc(s.name)}</b>님</td><td data-l="계좌">${!s.account_no ? '⏳ 계좌 없음' : s.is_active ? '✅ 활성' : '⛔ 비활성'}</td><td data-l="계좌번호">${esc(s.account_no || '-')}</td><td class="num" data-l="초기 잔액">${won(s.initial_balance)}원</td><td class="num" data-l="현재 잔액">${won(s.balance)}원</td><td data-l="레벨">레벨 ${s.level}</td><td data-l="접속"><span class="dot ${s.online ? 'on' : ''}"></span>${s.online ? '접속 중' : '-'}</td></tr>`).join('') + '</tbody>'
+      students.map(s => `<tr><td data-l="이름"><b>${esc(s.name)}</b>님</td><td data-l="계좌">${!s.account_no ? '⏳ 계좌 없음' : s.is_active ? '✅ 활성' : '⛔ 비활성'}</td><td data-l="계좌번호">${esc(s.account_no ? fmtAcc(s.account_no) : '-')}</td><td class="num" data-l="초기 잔액">${won(s.initial_balance)}원</td><td class="num" data-l="현재 잔액">${won(s.balance)}원</td><td data-l="레벨">레벨 ${s.level}</td><td data-l="접속"><span class="dot ${s.online ? 'on' : ''}"></span>${s.online ? '접속 중' : '-'}</td></tr>`).join('') + '</tbody>'
       : '<tbody><tr><td class="empty">학생을 먼저 등록해 주세요.</td></tr></tbody>'}</table></div>
 
     <div class="box" style="margin-top:16px"><h3>설정</h3>

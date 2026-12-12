@@ -146,6 +146,14 @@ create table if not exists public.teacher_notifications (
   created_at timestamptz not null default now()
 );
 
+-- 학교 (회원가입 때 검색해서 고름)
+create table if not exists public.schools (
+  id bigserial primary key,
+  name text not null unique check (char_length(name) between 1 and 40),
+  address text not null default '',
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.class_sessions (
   id bigserial primary key,
   title text not null,
@@ -178,6 +186,7 @@ alter table public.transfer_pairs enable row level security;
 alter table public.student_notifications enable row level security;
 alter table public.teacher_notifications enable row level security;
 alter table public.class_sessions enable row level security;
+alter table public.schools enable row level security;
 alter table public.app_settings enable row level security;
 
 do $$ begin
@@ -575,38 +584,102 @@ end $$;
 
 -- ---------------------------------------------------------------------
 --  학생 회원가입 (교사가 '회원가입 받기'를 켰을 때만)
+--   학교 검색 → 이름 입력 → 계좌번호 입력 → 비밀번호 2번
+--   교사가 미리 등록한 학생(학교+이름)에 비밀번호가 저장됨
 -- ---------------------------------------------------------------------
+drop function if exists public.student_signup_names(text);
+drop function if exists public.student_signup(uuid, text, text);
+
 create or replace function public.student_signup_options()
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare cfg public.app_settings;
 begin
   select * into cfg from public.app_settings where id = 1;
   if not cfg.signup_open then return private.err('SIGNUP_CLOSED'); end if;
-  return jsonb_build_object('ok', true, 'schools', coalesce((
-    select jsonb_agg(sc order by sc) from (
-      select distinct school as sc from public.students
-       where pin_lookup is null and is_active) x), '[]'::jsonb));
+  return jsonb_build_object('ok', true);
 end $$;
 
--- 고른 학교에서 아직 가입하지 않은 이름만 보여 줌
-create or replace function public.student_signup_names(p_school text)
+-- 학교 검색 (이름 일부로)
+create or replace function public.student_search_schools(p_q text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare cfg public.app_settings;
+declare cfg public.app_settings; q text := btrim(coalesce(p_q, ''));
 begin
   select * into cfg from public.app_settings where id = 1;
   if not cfg.signup_open then return private.err('SIGNUP_CLOSED'); end if;
-  return jsonb_build_object('ok', true, 'names', coalesce((
-    select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name)
-      from public.students
-     where school = coalesce(p_school, '') and pin_lookup is null and is_active), '[]'::jsonb));
+  if q = '' then return jsonb_build_object('ok', true, 'items', '[]'::jsonb); end if;
+  return jsonb_build_object('ok', true, 'items', coalesce((
+    select jsonb_agg(jsonb_build_object('name', name, 'address', address) order by name)
+      from (select name, address from public.schools
+             where replace(name, ' ', '') ilike '%' || replace(q, ' ', '') || '%'
+             order by name limit 10) x), '[]'::jsonb));
 end $$;
 
-create or replace function public.student_signup(p_student_id uuid, p_pin text, p_pin2 text)
+-- 학교·이름·계좌번호로 교사 명단에서 학생 찾기 (내부용)
+create or replace function private.signup_match(p_school text, p_name text, p_account text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  nm text := replace(btrim(coalesce(p_name, '')), ' ', '');
+  acc text := regexp_replace(coalesce(p_account, ''), '[^0-9]', '', 'g');
+  st public.students;
+  n_open int;
+begin
+  if nm = '' then return private.err('NAME_REQUIRED'); end if;
+  if acc !~ '^[0-9]{4,14}$' then return private.err('ACCOUNT_FORMAT'); end if;
+  -- 1) 같은 학교·이름 중 계좌번호가 맞는 학생
+  select * into st from public.students
+   where school = p_school and replace(name, ' ', '') = nm and is_active and account_no = acc;
+  if found then
+    if st.pin_lookup is not null then return private.err('ALREADY_SIGNED_UP'); end if;
+    return jsonb_build_object('ok', true, 'id', st.id, 'name', st.name, 'new_account', false);
+  end if;
+  -- 2) 계좌번호가 아직 없는 학생 (학생이 입력한 번호로 계좌를 만듦)
+  select count(*) into n_open from public.students
+   where school = p_school and replace(name, ' ', '') = nm and is_active and pin_lookup is null and account_no is null;
+  if n_open = 1 then
+    if exists (select 1 from public.students where account_no = acc) then return private.err('ACCOUNT_TAKEN'); end if;
+    select * into st from public.students
+     where school = p_school and replace(name, ' ', '') = nm and is_active and pin_lookup is null and account_no is null;
+    return jsonb_build_object('ok', true, 'id', st.id, 'name', st.name, 'new_account', true);
+  end if;
+  if n_open > 1 then return private.err('NAME_AMBIGUOUS'); end if;
+  -- 3) 이름은 있는데 계좌번호가 다름 / 이미 가입함 / 이름 없음
+  if exists (select 1 from public.students where school = p_school and replace(name, ' ', '') = nm and is_active
+              and pin_lookup is null) then
+    return private.err('ACCOUNT_MISMATCH');
+  end if;
+  if exists (select 1 from public.students where school = p_school and replace(name, ' ', '') = nm and is_active) then
+    return private.err('ALREADY_SIGNED_UP');
+  end if;
+  return private.err('NAME_NOT_FOUND');
+end $$;
+
+-- 비밀번호 정하기 전에 이름·계좌번호 확인
+create or replace function public.student_signup_check(p_school text, p_name text, p_account text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare cfg public.app_settings; r jsonb; v_ip text := private.client_ip(); fails int;
+begin
+  select * into cfg from public.app_settings where id = 1;
+  if not cfg.signup_open then return private.err('SIGNUP_CLOSED'); end if;
+  select count(*) into fails from private.login_attempts a
+   where a.ip = v_ip and not a.ok and at > now() - interval '1 minute';
+  if fails >= 30 then return private.err('TOO_MANY'); end if;
+  r := private.signup_match(p_school, p_name, p_account);
+  if not (r->>'ok')::boolean then
+    insert into private.login_attempts (ip, ok) values (v_ip, false);
+    return r;
+  end if;
+  return jsonb_build_object('ok', true, 'name', r->>'name', 'new_account', (r->>'new_account')::boolean);
+end $$;
+
+create or replace function public.student_signup(
+  p_school text, p_name text, p_account text, p_pin text, p_pin2 text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   cfg public.app_settings;
+  r jsonb;
   st public.students;
   lk text;
+  acc text := regexp_replace(coalesce(p_account, ''), '[^0-9]', '', 'g');
   v_ip text := private.client_ip();
   fails int;
 begin
@@ -617,17 +690,25 @@ begin
   if fails >= 30 then return private.err('TOO_MANY'); end if;
   if p_pin is null or p_pin !~ '^[0-9]{4}$' then return private.err('PIN_FORMAT'); end if;
   if p_pin2 is distinct from p_pin then return private.err('PIN_MISMATCH'); end if;
-  select * into st from public.students where id = p_student_id for update;
-  if not found or not st.is_active then return private.err('NOT_FOUND'); end if;
+  r := private.signup_match(p_school, p_name, p_account);
+  if not (r->>'ok')::boolean then return r; end if;
+  select * into st from public.students where id = (r->>'id')::uuid for update;
   if st.pin_lookup is not null then return private.err('ALREADY_SIGNED_UP'); end if;
   lk := private.pin_lookup(p_pin);
   if exists (select 1 from public.students where pin_lookup = lk and is_active) then
     insert into private.login_attempts (ip, ok) values (v_ip, false);
     return private.err('PIN_TAKEN');
   end if;
-  update public.students set pin_lookup = lk, pin_enc = private.pin_encrypt(p_pin), updated_at = now()
+  update public.students set pin_lookup = lk, pin_enc = private.pin_encrypt(p_pin),
+         account_no = coalesce(account_no, acc),
+         balance = case when account_no is null then initial_balance else balance end,
+         updated_at = now()
    where id = st.id;
-  return jsonb_build_object('ok', true, 'name', st.name, 'has_account', st.account_no is not null);
+  if st.account_no is null then
+    insert into public.ledger (student_id, kind, counterpart, amount, balance_after, memo)
+    values (st.id, 'open', '이룸은행', st.initial_balance, st.initial_balance, '계좌 만들기');
+  end if;
+  return jsonb_build_object('ok', true, 'name', st.name, 'account_no', coalesce(st.account_no, acc));
 exception when unique_violation then
   return private.err('PIN_TAKEN');
 end $$;
@@ -779,22 +860,81 @@ exception when unique_violation then
   return private.err('DUPLICATE');
 end $$;
 
--- 여러 학생 이름을 한 번에 등록 (회원가입 전 명단)
-create or replace function public.admin_bulk_add(p_names text[], p_school text, p_level int default 1)
+-- 명단 한 번에 등록: [{name, account, level}, ...]
+drop function if exists public.admin_bulk_add(text[], text, int);
+create or replace function public.admin_bulk_add(p_rows jsonb, p_school text, p_initial_balance bigint default 10000)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare n text; added int := 0; skipped int := 0;
+declare
+  r jsonb; nm text; acc text; lv int; added int := 0; errs jsonb := '[]'::jsonb; new_id uuid;
+  sc text := btrim(coalesce(p_school, ''));
+  init bigint := greatest(coalesce(p_initial_balance, 0), 0);
 begin
   perform private.require_admin();
-  foreach n in array coalesce(p_names, '{}') loop
-    n := btrim(n);
-    if n = '' or char_length(n) > 30 then continue; end if;
-    if exists (select 1 from public.students where name = n and school = btrim(coalesce(p_school, ''))) then
-      skipped := skipped + 1; continue;
+  if init > 100000000 then return private.err('BALANCE_INVALID'); end if;
+  for r in select * from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) loop
+    nm := btrim(coalesce(r->>'name', ''));
+    acc := nullif(regexp_replace(coalesce(r->>'account', ''), '[^0-9]', '', 'g'), '');
+    lv := case when r->>'level' in ('1', '2') then (r->>'level')::int else 1 end;
+    if nm = '' or char_length(nm) > 30 then
+      errs := errs || jsonb_build_object('name', nm, 'reason', '이름이 비었거나 너무 길어요'); continue;
     end if;
-    insert into public.students (name, school, level) values (n, btrim(coalesce(p_school, '')), coalesce(p_level, 1));
+    if acc is not null and acc !~ '^[0-9]{4,14}$' then
+      errs := errs || jsonb_build_object('name', nm, 'reason', '계좌번호는 숫자 4~14자리예요'); continue;
+    end if;
+    if acc is not null and exists (select 1 from public.students where account_no = acc) then
+      errs := errs || jsonb_build_object('name', nm, 'reason', '이미 있는 계좌번호예요 (' || acc || ')'); continue;
+    end if;
+    if exists (select 1 from public.students where school = sc and name = nm
+                and (acc is null or account_no is not distinct from acc)) then
+      errs := errs || jsonb_build_object('name', nm, 'reason', '이미 등록된 학생이에요'); continue;
+    end if;
+    insert into public.students (name, school, account_no, initial_balance, balance, level)
+    values (nm, sc, acc, init, case when acc is not null then init else 0 end, lv)
+    returning id into new_id;
+    if acc is not null then
+      insert into public.ledger (student_id, kind, counterpart, amount, balance_after, memo)
+      values (new_id, 'open', '이룸은행', init, init, '계좌 만들기');
+    end if;
     added := added + 1;
   end loop;
-  return jsonb_build_object('ok', true, 'added', added, 'skipped', skipped);
+  return jsonb_build_object('ok', true, 'added', added, 'errors', errs);
+end $$;
+
+-- 학교 관리
+create or replace function public.admin_list_schools()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'address', address,
+           'students', (select count(*) from public.students st where st.school = sc.name)) order by name)
+    from public.schools sc), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_save_school(p_id bigint, p_name text, p_address text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare old text; nm text := btrim(coalesce(p_name, ''));
+begin
+  perform private.require_admin();
+  if nm = '' then return private.err('NAME_REQUIRED'); end if;
+  if p_id is null then
+    insert into public.schools (name, address) values (nm, btrim(coalesce(p_address, '')));
+  else
+    select name into old from public.schools where id = p_id;
+    if not found then return private.err('NOT_FOUND'); end if;
+    update public.schools set name = nm, address = btrim(coalesce(p_address, '')) where id = p_id;
+    if old <> nm then update public.students set school = nm where school = old; end if;
+  end if;
+  return jsonb_build_object('ok', true);
+exception when unique_violation then
+  return private.err('SCHOOL_DUPLICATE');
+end $$;
+
+create or replace function public.admin_delete_school(p_id bigint)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  delete from public.schools where id = p_id;
+  return jsonb_build_object('ok', true);
 end $$;
 
 -- 학생들이 정한 비밀번호 한꺼번에 보기 (관리자만)

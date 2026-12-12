@@ -212,6 +212,7 @@ const ERR = {
   PIN_FORMAT: 'PIN은 숫자 4자리로 입력해 주세요.', PIN_REQUIRED: '새 학생은 PIN을 꼭 정해 주세요.',
   PIN_DUPLICATE: '다른 활성 계좌가 이미 쓰고 있는 PIN이에요. 다른 숫자를 정해 주세요.',
   ACCOUNT_DUPLICATE: '이미 있는 계좌번호예요.', DUPLICATE: '계좌번호나 PIN이 겹쳐요.', NOT_FOUND: '학생을 찾을 수 없어요.',
+  SCHOOL_DUPLICATE: '이미 등록된 학교 이름이에요.',
   NO_PIN_YET: '아직 회원가입을 하지 않아서 비밀번호가 없어요.',
   NETWORK: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.', NOT_ADMIN: '관리자 권한이 필요해요.', IDLE_INVALID: '자동 로그아웃 시간은 1~60분이에요.'
 };
@@ -424,20 +425,24 @@ async function txDetail(id) {
 }
 
 /* ---------- 학생·계좌 관리 ---------- */
-let pins = null, pinTimer = null;
+let pins = null, pinTimer = null, schools = [];
+async function loadSchools() { const r = await rpc('admin_list_schools'); schools = Array.isArray(r) ? r : []; return schools; }
 async function vStudents() {
   const m = $('#main');
-  await loadDash();
+  await Promise.all([loadDash(), loadSchools()]);
   const open = dash && dash.settings.signup_open;
-  m.innerHTML = `<h2>학생·계좌 관리</h2><p class="lead">① 학생 이름 등록 → ② 학생이 학생용 앱에서 회원가입(비밀번호 설정) → ③ 선생님이 "계좌 만들기"로 계좌 연결</p>
+  m.innerHTML = `<h2>학생·계좌 관리</h2><p class="lead">① 학교 등록 → ② 명단(이름·계좌번호·단계) 등록 → ③ 회원가입 받기 켜기 → ④ 학생이 학교 검색·이름·계좌번호·비밀번호로 회원가입</p>
     <div class="sigbar"><button class="sw ${open ? 'on' : ''}" id="sig-sw" aria-label="회원가입 받기"></button>
       <b>회원가입 받기 ${open ? '켜짐' : '꺼짐'}</b>
-      <span>${open ? '학생용 앱에서 학교·이름을 고르고 비밀번호를 정할 수 있어요. 가입이 끝나면 꺼 두세요.' : '켜면 학생용 앱 "처음 왔어요 · 회원가입"에 아직 가입하지 않은 학생 이름이 보여요.'}</span></div>
+      <span>${open ? '학생용 앱에서 학교 검색 → 이름 → 계좌번호 → 비밀번호 순서로 회원가입할 수 있어요. 가입이 끝나면 꺼 두세요.' : '켜면 학생용 앱 첫 화면의 "회원가입"을 쓸 수 있어요.'}</span>
+      <button class="btn sm sec" id="sch-btn">학교 관리 (${schools.length})</button></div>
+    ${schools.length ? '' : '<div class="warnline" style="margin-bottom:14px">먼저 <b>학교 관리</b>에서 학교 이름과 주소를 등록해 주세요. 학생이 회원가입할 때 이 학교를 검색해서 골라요.</div>'}
     <div class="toolbar"><button class="btn pri" id="add">＋ 학생 추가</button><button class="btn sec" id="bulk">명단 한 번에 추가</button>
       <button class="btn sec" id="pin-all">${pins ? '비밀번호 가리기' : '비밀번호 보기'}</button><div class="sp"></div>
       <button class="btn sec sm" id="all1">전체 레벨 1</button><button class="btn sec sm" id="all2">전체 레벨 2</button></div>
     <div class="box scroll"><table class="stack" id="st-table"></table></div>`;
   $('#sig-sw').onclick = async () => { await rpc('admin_set_signup', { p_open: !open }); vStudents(); };
+  $('#sch-btn').onclick = schoolManager;
   $('#add').onclick = () => studentForm(null);
   $('#bulk').onclick = bulkForm;
   $('#pin-all').onclick = togglePins;
@@ -454,7 +459,35 @@ async function togglePins() {
   pinTimer = setTimeout(() => { pins = null; if (view === 'students') vStudents(); }, 60000);
 }
 async function setAll(l) { if (await confirmBox({ title: `모든 학생을 레벨 ${l}로 바꿀까요?`, text: l === 1 ? '노란 테두리와 단계별 안내가 모두에게 보여요.' : '안내 없이 스스로 해 보는 모드예요.' })) { await rpc('admin_set_level_all', { p_level: l }); drawStudents(); } }
-const schoolsList = () => [...new Set(students.map(s => s.school).filter(Boolean))];
+const schoolOptions = sel => {
+  const names = [...new Set([...schools.map(x => x.name), ...students.map(s => s.school).filter(Boolean)])];
+  return `<option value="">학교 선택</option>` + names.map(n => `<option value="${esc(n)}" ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+};
+function schoolManager() {
+  const row = x => `<tr data-id="${x.id}"><td data-l="학교 이름"><b>${esc(x.name)}</b></td><td data-l="주소">${esc(x.address || '-')}</td><td data-l="학생" class="num">${x.students}명</td>
+    <td data-l="관리"><div class="acts"><button class="btn sm sec" data-a="e">수정</button><button class="btn sm red" data-a="d">삭제</button></div></td></tr>`;
+  modal(`<h3>학교 관리</h3><p style="margin:0;color:var(--sub);font-size:14px">학생이 회원가입할 때 학교 이름을 검색하면 이름과 주소가 함께 보여요.</p>
+    <div class="scroll"><table class="stack"><tbody id="sc-list">${schools.map(row).join('') || '<tr><td class="empty">등록된 학교가 없어요.</td></tr>'}</tbody></table></div>
+    <input type="hidden" id="sc-id">
+    <div class="fg"><label>학교 이름<input id="sc-name" maxlength="40" placeholder="예: 한가람초등학교"></label>
+    <label>주소<input id="sc-addr" maxlength="80" placeholder="예: 서울특별시 강서구 ○○로 00"></label></div>
+    <div class="merr" id="sc-err"></div>
+    <div class="ft"><button class="btn sec" id="sc-x">닫기</button><button class="btn pri" id="sc-ok">학교 추가</button></div>`, (m, close) => {
+    m.querySelector('#sc-x').onclick = () => { close(); vStudents(); };
+    m.querySelector('#sc-list').onclick = async e => {
+      const b = e.target.closest('[data-a]'); if (!b) return;
+      const x = schools.find(y => String(y.id) === b.closest('tr').dataset.id);
+      if (b.dataset.a === 'e') { m.querySelector('#sc-id').value = x.id; m.querySelector('#sc-name').value = x.name; m.querySelector('#sc-addr').value = x.address; m.querySelector('#sc-ok').textContent = '수정 저장'; }
+      if (b.dataset.a === 'd') { if (x.students) { m.querySelector('#sc-err').textContent = '이 학교에 등록된 학생이 있어서 삭제할 수 없어요.'; return; } await rpc('admin_delete_school', { p_id: x.id }); await loadSchools(); schoolManager(); }
+    };
+    m.querySelector('#sc-ok').onclick = async () => {
+      const id = m.querySelector('#sc-id').value;
+      const r = await rpc('admin_save_school', { p_id: id ? Number(id) : null, p_name: m.querySelector('#sc-name').value, p_address: m.querySelector('#sc-addr').value });
+      if (isErr(r)) { m.querySelector('#sc-err').textContent = emsg(r && r.code); return; }
+      await loadSchools(); schoolManager();
+    };
+  });
+}
 let lastSchool = '';
 try { lastSchool = localStorage.getItem('erb_school') || ''; } catch (e) {}
 const rememberSchool = v => { lastSchool = v; try { localStorage.setItem('erb_school', v); } catch (e) {} };
@@ -517,24 +550,40 @@ function openForm(s) {
     };
   });
 }
+function parseRows(text, defLevel) {
+  return text.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const f = l.split(/\t|,|\s{2,}|\s(?=\d)/).map(x => x.trim()).filter(x => x !== '');
+    const name = f[0] || '';
+    let account = '', level = String(defLevel);
+    f.slice(1).forEach(x => { if (/^[12]$/.test(x)) level = x; else if (/^[0-9-]+$/.test(x)) account = x.replace(/-/g, ''); });
+    return { name, account, level };
+  });
+}
 function bulkForm() {
+  if (!schools.length) { info('학교를 먼저 등록해 주세요', '"학교 관리"에서 학교 이름과 주소를 등록한 뒤 명단을 추가할 수 있어요.'); return; }
   modal(`<h3>명단 한 번에 추가</h3>
-    <label>학교 이름<input id="b-sc" list="dl-sc" value="${esc(lastSchool)}" placeholder="예: 한가람초등학교"><datalist id="dl-sc">${schoolsList().map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
-    <label>학생 이름 (한 줄에 한 명씩)<textarea id="b-names" rows="8" style="border:1.5px solid var(--line);border-radius:12px;padding:10px;font:inherit;width:100%" placeholder="김민수&#10;이서연&#10;박지호"></textarea></label>
-    <label>학습 레벨<select id="b-lv"><option value="1">레벨 1 · 단계별 안내</option><option value="2">레벨 2 · 혼자 하기</option></select></label>
-    <p style="margin:0;color:var(--sub);font-size:14px">이름만 먼저 등록돼요. 학생이 회원가입에서 이 학교와 이름을 골라 비밀번호를 정해요.</p>
+    <div class="fg">
+      <label>학교<select id="b-sc">${schoolOptions(lastSchool)}</select></label>
+      <label>처음 넣어 줄 돈 (모든 학생, 원)<input id="b-init" inputmode="numeric" value="10000"></label>
+    </div>
+    <label>명단 (한 줄에 한 명: 이름, 계좌번호, 단계)
+      <textarea id="b-names" rows="9" style="border:1.5px solid var(--line);border-radius:12px;padding:10px;font:inherit;width:100%" placeholder="김민수, 100101, 1&#10;이서연, 100102, 2&#10;박지호, 100103, 1"></textarea></label>
+    <p style="margin:0;color:var(--sub);font-size:14px">· 단계는 <b>1</b>(단계별 안내) 또는 <b>2</b>(혼자 하기)예요. 비우면 1이에요.<br>· 계좌번호를 비우면 학생이 회원가입 때 입력한 번호로 계좌가 만들어져요.<br>· 엑셀에서 이름·계좌번호·단계 세 칸을 복사해 붙여 넣어도 돼요.</p>
+    <div id="b-prev" style="font-size:14px;color:var(--t2);font-weight:700"></div>
     <div class="merr" id="b-err"></div>
     <div class="ft"><button class="btn sec" id="b-x">취소</button><button class="btn pri" id="b-ok">등록하기</button></div>`, (m, close) => {
+    const prev = () => { const rows = parseRows(m.querySelector('#b-names').value, 1); m.querySelector('#b-prev').textContent = rows.length ? `${rows.length}명 · ` + rows.slice(0, 4).map(r => `${r.name}(${r.account || '계좌 나중에'}, ${r.level}단계)`).join(', ') + (rows.length > 4 ? ' …' : '') : ''; };
+    m.querySelector('#b-names').oninput = prev;
     m.querySelector('#b-x').onclick = close;
     m.querySelector('#b-ok').onclick = async () => {
-      const names = m.querySelector('#b-names').value.split(/\n|,/).map(x => x.trim()).filter(Boolean);
-      const sc = m.querySelector('#b-sc').value.trim();
-      if (!sc) { m.querySelector('#b-err').textContent = '학교 이름을 적어 주세요.'; return; }
-      if (!names.length) { m.querySelector('#b-err').textContent = '학생 이름을 한 명 이상 적어 주세요.'; return; }
-      const r = await rpc('admin_bulk_add', { p_names: names, p_school: sc, p_level: Number(m.querySelector('#b-lv').value) });
+      const rows = parseRows(m.querySelector('#b-names').value, 1);
+      const sc = m.querySelector('#b-sc').value;
+      if (!sc) { m.querySelector('#b-err').textContent = '학교를 골라 주세요.'; return; }
+      if (!rows.length) { m.querySelector('#b-err').textContent = '학생을 한 명 이상 적어 주세요.'; return; }
+      const r = await rpc('admin_bulk_add', { p_rows: rows, p_school: sc, p_initial_balance: Number(m.querySelector('#b-init').value.replace(/[^0-9]/g, '')) });
       if (isErr(r)) { m.querySelector('#b-err').textContent = emsg(r && r.code); return; }
       rememberSchool(sc); close();
-      info('등록했어요', `${r.added}명을 등록했어요.${r.skipped ? ` (이미 있는 이름 ${r.skipped}명은 건너뛰었어요)` : ''}<br>회원가입을 받으려면 위쪽 "회원가입 받기"를 켜 주세요.`);
+      info('등록했어요', `${r.added}명을 등록했어요.` + (r.errors.length ? `<br><br><b>등록하지 못한 학생 ${r.errors.length}명</b><br>` + r.errors.map(e => `· ${esc(e.name)}: ${esc(e.reason)}`).join('<br>') : '') + '<br><br>회원가입을 받으려면 위쪽 "회원가입 받기"를 켜 주세요.');
       drawStudents();
     };
   });
@@ -544,14 +593,14 @@ function studentForm(s) {
   modal(`<h3>${isNew ? '학생 추가' : `${esc(s.name)}님 정보 수정`}</h3>
     <div class="fg">
       <label>학생 이름<input id="f-name" maxlength="30" value="${esc(s ? s.name : '')}" placeholder="예: 김민수"></label>
-      <label>학교 이름<input id="f-sc" list="dl-sc2" maxlength="40" value="${esc(s ? s.school : lastSchool)}" placeholder="예: 한가람초등학교"><datalist id="dl-sc2">${schoolsList().map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
+      <label>학교<select id="f-sc">${schoolOptions(s ? s.school : lastSchool)}</select></label>
       <label>계좌번호 (선택 · 숫자 4~14자리)<input id="f-acc" inputmode="numeric" maxlength="14" value="${esc(s && s.account_no ? s.account_no : '')}" placeholder="비워 두면 나중에 만들어요" ${s && s.account_no ? '' : ''}></label>
       <label>비밀번호 PIN (선택 · 숫자 4자리)<input id="f-pin" inputmode="numeric" maxlength="4" placeholder="${s && s.signed_up ? '바꿀 때만 입력' : '비워 두면 학생이 회원가입 때 정해요'}"></label>
       <label>초기 잔액 (원)<input id="f-init" inputmode="numeric" value="${s ? s.initial_balance : 10000}"></label>
       <label>학습 레벨<select id="f-lv"><option value="1">레벨 1 · 단계별 안내</option><option value="2">레벨 2 · 혼자 하기</option></select></label>
       <label class="chk full"><input type="checkbox" id="f-act" ${!s || s.is_active ? 'checked' : ''}> 계좌 활성화 (끄면 로그인·입금이 막혀요)</label>
     </div>
-    <p style="margin:0;color:var(--sub);font-size:14px">${isNew ? '이름과 학교만 넣으면 학생이 회원가입으로 비밀번호를 정할 수 있어요.' : '초기 잔액을 바꿔도 현재 잔액은 그대로예요. 현재 잔액은 "잔액" 버튼으로 조정해요.'}</p>
+    <p style="margin:0;color:var(--sub);font-size:14px">${isNew ? '이름·학교(·계좌번호)를 넣으면 학생이 회원가입으로 비밀번호를 정할 수 있어요.' : '초기 잔액을 바꿔도 현재 잔액은 그대로예요. 현재 잔액은 "잔액" 버튼으로 조정해요.'}</p>
     <div class="merr" id="f-err" role="alert"></div>
     <div class="ft">${isNew ? '' : '<button class="btn red" id="f-del">학생 삭제</button>'}<div class="sp"></div><button class="btn sec" id="f-x">취소</button><button class="btn pri" id="f-ok">${isNew ? '등록하기' : '저장하기'}</button></div>`,
     (m, close) => {

@@ -6,6 +6,6 @@
 //  ※ service_role(secret) 키는 절대 넣지 마세요.
 // =====================================================
 window.ERBANK_CONFIG = {
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: ""
+  SUPABASE_URL: "https://ibbrhlhnzhvpweiknrnw.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_AjhGv2iOJSxRwanN08D6ug_IEVcKeO-"
 };

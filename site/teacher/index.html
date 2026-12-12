@@ -689,8 +689,20 @@ async function revealPin(s) {
   if (!await confirmBox({ title: `${s.name}님의 PIN 보기`, text: '학생이 화면을 보지 않을 때 확인해 주세요. 10초 뒤 자동으로 가려져요.', ok: 'PIN 보기' })) return;
   const r = await rpc('admin_reveal_pin', { p_id: s.id });
   if (isErr(r)) { info('PIN 확인 실패', esc(emsg(r && r.code))); return; }
-  modal(`<h3>${esc(s.name)}님의 PIN</h3><div class="bigpin">${esc(r.pin)}</div><p style="margin:0;color:var(--sub);text-align:center">PIN을 바꾸려면 "수정"에서 새 PIN을 입력해요.</p><div class="ft"><button class="btn pri" id="x">닫기</button></div>`,
-    (m, c) => { m.querySelector('#x').onclick = c; setTimeout(() => { if (m.isConnected) c(); }, 10000); });
+  modal(`<h3>${esc(s.name)}님의 PIN</h3><div class="bigpin">${esc(r.pin)}</div><p style="margin:0;color:var(--sub);text-align:center">PIN을 바꾸려면 "수정"에서 새 PIN을 입력해요.</p><div class="ft"><button class="btn red" id="rp">비밀번호 초기화</button><div class="sp"></div><button class="btn pri" id="x">닫기</button></div>`,
+    (m, c) => {
+      m.querySelector('#x').onclick = c;
+      m.querySelector('#rp').onclick = () => { c(); resetPin(s); };
+      setTimeout(() => { if (m.isConnected) c(); }, 10000);
+    });
+}
+async function resetPin(s) {
+  if (!await confirmBox({ title: `${s.name}님의 비밀번호를 초기화할까요?`, text: '비밀번호만 지워져요. 이름·계좌·잔액·거래 기록은 그대로예요.<br>학생은 학생용 앱 <b>회원가입</b>에서 새 비밀번호를 정해요. (회원가입 받기가 켜져 있어야 해요)', ok: '비밀번호 초기화', danger: true })) return;
+  const r = await rpc('admin_reset_pins', { p_id: s.id });
+  if (isErr(r)) { info('초기화하지 못했어요', esc(emsg(r && r.code))); return; }
+  pins = null;
+  info('비밀번호를 초기화했어요', `${esc(s.name)}님은 이제 "가입 전"이에요. 회원가입 받기를 켜고, 학생이 회원가입에서 새 비밀번호를 정하게 해 주세요.`);
+  if (view === 'students') vStudents();
 }
 function adjustForm(s) {
   modal(`<h3>${esc(s.name)}님 잔액 조정</h3>
@@ -813,6 +825,7 @@ async function vClass() {
         <div class="reset"><b>② 거래내역 삭제</b><p>모든 송금·입출금 기록과 활동 통계가 지워져요. 잔액은 바뀌지 않아요.</p><button class="btn red" data-r="tx">거래내역 삭제</button></div>
         <div class="reset"><b>③ 최초 송금 경고 이력 삭제</b><p>모든 학생에게 "처음 보내는 계좌" 경고창이 다시 나타나요.</p><button class="btn red" data-r="warn">경고 이력 삭제</button></div>
         <div class="reset"><b>④ 알림 내역 삭제</b><p>학생용·교사용 알림 목록을 비워요. 거래내역은 남아요.</p><button class="btn red" data-r="noti">알림 삭제</button></div>
+        <div class="reset"><b>⑤ 비밀번호 초기화</b><p>모든 학생의 비밀번호만 지워요. 이름·계좌·잔액·거래내역은 그대로예요. 학생은 회원가입에서 새 비밀번호를 정해요.</p><button class="btn red" data-r="pins">비밀번호 초기화</button></div>
       </div></div>
 
     <div class="box scroll" style="margin-top:16px"><h3>지난 수업 기록</h3><table class="stack">${Array.isArray(hist) && hist.length ? `<thead><tr><th>수업 이름</th><th>시작</th><th>종료</th><th class="num">송금 건수</th><th class="num">송금 금액</th></tr></thead><tbody>` +
@@ -840,11 +853,19 @@ async function vClass() {
     bal: ['잔액을 초기 잔액으로 복구할까요?', '모든 학생의 현재 잔액이 초기 잔액으로 바뀌어요. 거래내역은 지워지지 않아요.', { p_balances: true }],
     tx: ['거래내역을 모두 삭제할까요?', '모든 송금 기록, 통장 내역, 활동 통계가 지워지고 되돌릴 수 없어요. 잔액은 바뀌지 않아요.', { p_transactions: true }],
     warn: ['최초 송금 경고 이력을 삭제할까요?', '학생들이 어느 계좌로 보내든 처음처럼 경고창이 다시 나타나요.', { p_first_warnings: true }],
-    noti: ['알림 내역을 삭제할까요?', '학생용과 교사용 알림 목록이 모두 비워져요.', { p_notifications: true }]
+    noti: ['알림 내역을 삭제할까요?', '학생용과 교사용 알림 목록이 모두 비워져요.', { p_notifications: true }],
+    pins: ['모든 학생의 비밀번호를 초기화할까요?', '비밀번호만 지워지고 이름·계좌·잔액·거래내역은 그대로예요. 지금 로그인한 학생은 로그아웃돼요. 학생은 회원가입에서 새 비밀번호를 정해요.', null]
   };
   $$('[data-r]').forEach(b => b.onclick = async () => {
     const [title, text, args] = RS[b.dataset.r];
     if (!await confirmBox({ title, text: esc(text), ok: '실행하기', danger: true, check: '내용을 확인했어요' })) return;
+    if (!args) {
+      const r = await rpc('admin_reset_pins', { p_id: null });
+      if (isErr(r)) { info('초기화하지 못했어요', esc(emsg(r && r.code))); return; }
+      pins = null;
+      info('완료했어요', `학생 ${r.count}명의 비밀번호를 초기화했어요.<br>학생·계좌 관리에서 <b>회원가입 받기</b>를 켜고, 학생들이 새 비밀번호를 정하게 해 주세요.`);
+      vClass(); return;
+    }
     const r = await rpc('admin_reset', Object.assign({ p_balances: false, p_transactions: false, p_first_warnings: false, p_notifications: false }, args));
     if (isErr(r)) { info('초기화하지 못했어요', esc(emsg(r && r.code))); return; }
     if (args.p_notifications) { notis = []; seen = new Set(); badge(); }

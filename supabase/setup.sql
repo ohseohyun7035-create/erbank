@@ -1003,6 +1003,19 @@ begin
                      from public.students where pin_enc is not null), '{}'::jsonb);
 end $$;
 
+-- 학생 비밀번호만 초기화 (p_id 가 null 이면 모든 학생). 이름·계좌·잔액·기록은 그대로
+create or replace function public.admin_reset_pins(p_id uuid default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare n int;
+begin
+  perform private.require_admin();
+  update public.students set pin_lookup = null, pin_enc = null, updated_at = now()
+   where not is_teacher and pin_lookup is not null and (p_id is null or id = p_id);
+  get diagnostics n = row_count;
+  delete from public.student_sessions where p_id is null or student_id = p_id;
+  return jsonb_build_object('ok', true, 'count', n);
+end $$;
+
 -- 회원가입 받기 켜기/끄기
 create or replace function public.admin_set_signup(p_open boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$

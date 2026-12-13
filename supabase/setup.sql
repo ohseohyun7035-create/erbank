@@ -1460,7 +1460,10 @@ end $$;
 
 create or replace function private.kiosk_check(p_key text) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select coalesce(p_key, '') <> '' and upper(btrim(p_key)) = (select kiosk_key from public.app_settings where id = 1)
+  select coalesce(
+    coalesce(p_key, '') <> ''
+    and upper(btrim(p_key)) = (select kiosk_key from public.app_settings where id = 1),
+    false)
 $$;
 
 -- 교사: 멤버십 번호 정하기 / 키오스크 연결 코드
@@ -1581,6 +1584,45 @@ exception
 end $$;
 
 -- ---------------------------------------------------------------------
+-- 바코드 키오스크 상품 목록 클라우드 저장 (연결 코드로 여러 기기가 같은 상품 사용)
+-- ---------------------------------------------------------------------
+create table if not exists public.kiosk_products (
+  id int primary key default 1 check (id = 1),
+  products jsonb not null default '[]'::jsonb,
+  rev int not null default 0,
+  updated_at timestamptz not null default now()
+);
+alter table public.kiosk_products enable row level security;
+revoke all on public.kiosk_products from anon, authenticated;
+insert into public.kiosk_products (id) values (1) on conflict (id) do nothing;
+
+create or replace function public.kiosk_products_get(p_key text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r public.kiosk_products;
+begin
+  if not private.kiosk_check(p_key) then return private.err('BAD_KEY'); end if;
+  select * into r from public.kiosk_products where id = 1;
+  return jsonb_build_object('ok', true, 'rev', r.rev, 'products', r.products, 'updated_at', r.updated_at);
+end $$;
+
+create or replace function public.kiosk_products_set(p_key text, p_base_rev int, p_products jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r public.kiosk_products;
+begin
+  if not private.kiosk_check(p_key) then return private.err('BAD_KEY'); end if;
+  if p_products is null or jsonb_typeof(p_products) <> 'array' or jsonb_array_length(p_products) > 1000
+     or length(p_products::text) > 1000000 then
+    return private.err('BAD_REQUEST');
+  end if;
+  select * into r from public.kiosk_products where id = 1 for update;
+  if r.rev <> coalesce(p_base_rev, -1) then
+    return jsonb_build_object('ok', false, 'code', 'CONFLICT', 'rev', r.rev, 'products', r.products);
+  end if;
+  update public.kiosk_products set products = p_products, rev = r.rev + 1, updated_at = now() where id = 1;
+  return jsonb_build_object('ok', true, 'rev', r.rev + 1);
+end $$;
+
+-- ---------------------------------------------------------------------
 -- 함수 실행 권한
 -- ---------------------------------------------------------------------
 do $$
@@ -1593,7 +1635,7 @@ begin
      where n.nspname in ('public', 'private')
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
-    if f.proname like 'student\_%' or f.proname in ('kiosk_member', 'kiosk_checkout') then
+    if f.proname like 'student\_%' or f.proname in ('kiosk_member', 'kiosk_checkout', 'kiosk_products_get', 'kiosk_products_set') then
       execute format('grant execute on function %s to anon, authenticated', f.sig);
     elsif f.proname like 'admin\_%' or f.proname = 'is_admin' then
       execute format('grant execute on function %s to authenticated', f.sig);
